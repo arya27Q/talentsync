@@ -37,10 +37,12 @@ Route::prefix('auth')->group(function () {
 
     Route::middleware('auth:sanctum')->group(function () {
         Route::post('/logout', [AuthController::class, 'logout']);
-        Route::get('/me', [AuthController::class, 'me']);
-        Route::post('/switch-role', [AuthController::class, 'switchRole']);
-        Route::get('/sessions', [AuthController::class, 'sessions']);
-        Route::delete('/sessions/others', [AuthController::class, 'revokeOtherSessions']);
+        Route::middleware('not_suspended')->group(function () {
+            Route::get('/me', [AuthController::class, 'me']);
+            Route::post('/switch-role', [AuthController::class, 'switchRole']);
+            Route::get('/sessions', [AuthController::class, 'sessions']);
+            Route::delete('/sessions/others', [AuthController::class, 'revokeOtherSessions']);
+        });
     });
 });
 
@@ -50,7 +52,7 @@ Route::middleware(['auth:sanctum', 'role:student'])->prefix('student')->group(fu
     Route::match(['put', 'post'], '/profile', [StudentProfileController::class, 'update']);
     Route::get('/settings/privacy', [StudentProfileController::class, 'privacy']);
     Route::patch('/settings/privacy', [StudentProfileController::class, 'updatePrivacy']);
-    Route::put('/security/pin', [StudentProfileController::class, 'updatePin']);
+    Route::put('/security/pin', [StudentProfileController::class, 'updatePin'])->middleware('throttle:10,1');
     Route::post('/skills/{skill}/verify', [StudentProfileController::class, 'verifySkill']);
     Route::post('/portfolio/github/sync', [StudentProfileController::class, 'githubSync']);
     Route::delete('/portfolio/github', [StudentProfileController::class, 'githubDisconnect']);
@@ -62,7 +64,7 @@ Route::middleware(['auth:sanctum', 'role:student'])->prefix('student')->group(fu
     Route::get('/certificates', [PortfolioController::class, 'certificates']);
 });
 
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware(['auth:sanctum', 'not_suspended'])->group(function () {
     Route::get('/projects', [ProjectController::class, 'index']);
     Route::get('/projects/{project}', [ProjectController::class, 'show']);
     Route::post('/projects/{project}/bookmark', [ProjectController::class, 'toggleBookmark'])
@@ -107,7 +109,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/disputes', [DisputeController::class, 'store'])->middleware(['not_suspended', 'throttle:5,1']);
 });
 
-Route::middleware('auth:sanctum')->prefix('mentoring')->group(function () {
+Route::middleware(['auth:sanctum', 'not_suspended'])->prefix('mentoring')->group(function () {
     Route::get('/mentors', [MentorCatalogController::class, 'mentors']);
     Route::get('/mentors/{mentor}', [MentorCatalogController::class, 'showMentor']);
     Route::post('/mentors/{mentor}/bookmark', [MentorCatalogController::class, 'toggleMentorBookmark'])
@@ -165,9 +167,9 @@ Route::middleware(['auth:sanctum', 'role:admin'])->prefix('admin')->group(functi
     Route::get('/dashboard', [AdminPortalController::class, 'dashboard']);
     Route::get('/users', [AdminPortalController::class, 'users']);
     Route::patch('/users/{user}/verification', [AdminPortalController::class, 'updateUserVerification']);
-    Route::patch('/users/{user}/suspension', [AdminPortalController::class, 'updateUserSuspension']);
+    Route::patch('/users/{user}/suspension', [AdminPortalController::class, 'updateUserSuspension'])->middleware('throttle:15,1');
     Route::post('/users/{user}/force-logout', [AdminPortalController::class, 'forceLogoutUser']);
-    Route::post('/users/{user}/wallet-adjustment', [AdminPortalController::class, 'adjustUserWallet']);
+    Route::post('/users/{user}/wallet-adjustment', [AdminPortalController::class, 'adjustUserWallet'])->middleware('throttle:10,1');
     Route::get('/disputes', [AdminPortalController::class, 'disputes']);
     Route::patch('/disputes/{dispute}', [AdminPortalController::class, 'resolveDispute']);
     Route::get('/projects', [AdminPortalController::class, 'projects']);
@@ -181,7 +183,7 @@ Route::middleware(['auth:sanctum', 'role:admin'])->prefix('admin')->group(functi
     Route::get('/audit-logs', [AdminPortalController::class, 'auditLogs']);
     Route::get('/export/{resource}', [AdminPortalController::class, 'exportCsv']);
     Route::get('/security/anomalies', [AdminPortalController::class, 'securityAnomalies']);
-    Route::post('/security/confirm-password', [AdminPortalController::class, 'confirmPassword']);
+    Route::post('/security/confirm-password', [AdminPortalController::class, 'confirmPassword'])->middleware('throttle:10,1');
     Route::post('/announcements/broadcast', [AdminPortalController::class, 'broadcastAnnouncement']);
     Route::get('/mentor-premium-subscriptions/pending', [AdminMentorPremiumController::class, 'pending']);
     Route::patch('/mentor-premium-subscriptions/{subscription}', [AdminMentorPremiumController::class, 'resolve']);

@@ -32,11 +32,27 @@ class DisputeController extends Controller
             'wallet' => $request->user()::class,
         };
 
+        $user = $request->user();
         $resolvedId = match ($data['reference_type']) {
-            'project' => Project::findOrFail($data['reference_id'])->id,
-            'mentoring_enrollment' => MentoringEnrollment::where('student_id', $request->user()->id)
-                ->findOrFail($data['reference_id'])->id,
-            'wallet' => $request->user()->id,
+            'project' => (function () use ($user, $data) {
+                $project = Project::findOrFail($data['reference_id']);
+                $isInvolved = (int) $project->msme_id === (int) $user->id
+                    || $project->applications()->where('student_id', $user->id)->exists()
+                    || $user->hasRole('admin');
+                abort_unless($isInvolved, 403, 'Anda tidak terlibat dalam proyek ini sehingga tidak dapat melaporkannya.');
+
+                return $project->id;
+            })(),
+            'mentoring_enrollment' => (function () use ($user, $data) {
+                $enrollment = MentoringEnrollment::with('mentoringClass')->findOrFail($data['reference_id']);
+                $isParticipant = (int) $enrollment->student_id === (int) $user->id
+                    || (int) ($enrollment->mentoringClass?->mentor_id ?? 0) === (int) $user->id
+                    || $user->hasRole('admin');
+                abort_unless($isParticipant, 403, 'Anda tidak terdaftar sebagai peserta maupun mentor pada sesi ini.');
+
+                return $enrollment->id;
+            })(),
+            'wallet' => $user->id,
         };
 
         $dispute = EscrowDispute::create([

@@ -209,9 +209,12 @@ class MentorProfileController extends Controller
             ->exists();
         abort_if($hasOngoingEnrollments, 409, 'Selesaikan atau batalkan seluruh sesi mentoring aktif terlebih dahulu sebelum menghapus akun.');
 
+        $wallet = TimeCoinWallet::query()->where('user_id', $user->id)->first();
+        abort_if(($wallet?->locked_balance ?? 0) > 0, 409, 'Masih terdapat saldo TimeCoin yang tertahan di escrow.');
+
         $hasPendingCashOut = CashOutRequest::query()
             ->where('user_id', $user->id)
-            ->where('status', 'pending')
+            ->whereIn('status', ['pending', 'pending_transfer'])
             ->exists();
         abort_if($hasPendingCashOut, 409, 'Tunggu proses penarikan TimeCoin selesai sebelum menghapus akun.');
 

@@ -33,25 +33,36 @@ class ApiClient {
     return 'http://127.0.0.1:8000/api';
   }
 
-  /// Resolves relative `/storage/...` or localhost backend URLs against the
-  /// active API host so media works on Android emulators and physical devices.
-  static String? resolveMediaUrl(String? rawUrl) {
+  /// Resolves relative `/storage/...` or local-dev backend URLs against the
+  /// active API host so media works on Android emulators, physical devices,
+  /// and hosted HTTPS backends (e.g. Railway / Vercel).
+  static String? resolveMediaUrl(
+    String? rawUrl, {
+    @visibleForTesting String? baseUrlOverride,
+  }) {
     final trimmed = rawUrl?.trim();
     if (trimmed == null || trimmed.isEmpty) return null;
     if (trimmed.startsWith('avatar:')) return trimmed;
-    final baseUri = Uri.parse(_baseUrl);
+    final baseUri = Uri.parse(baseUrlOverride ?? _baseUrl);
     final parsed = Uri.tryParse(trimmed);
     if (parsed == null) return trimmed;
     if (!parsed.hasScheme) {
       final path = trimmed.startsWith('/') ? trimmed : '/$trimmed';
-      return baseUri.replace(path: path, query: null, fragment: null).toString();
+      return Uri(
+        scheme: baseUri.scheme,
+        host: baseUri.host,
+        port: baseUri.hasPort ? baseUri.port : null,
+        path: path,
+      ).toString();
     }
-    if (parsed.host == 'localhost' || parsed.host == '127.0.0.1') {
+    if (parsed.host == 'localhost' ||
+        parsed.host == '127.0.0.1' ||
+        parsed.host == '10.0.2.2') {
       return parsed
           .replace(
             scheme: baseUri.scheme,
             host: baseUri.host,
-            port: baseUri.hasPort ? baseUri.port : null,
+            port: baseUri.port,
           )
           .toString();
     }

@@ -1013,7 +1013,17 @@ class AdminPortalController extends Controller
 
         $stream = fopen('php://temp', 'r+');
         foreach ($rows as $row) {
-            fputcsv($stream, $row);
+            $safeRow = array_map(static function ($cell) {
+                if (! is_string($cell) || $cell === '') {
+                    return $cell;
+                }
+                if (in_array($cell[0], ['=', '+', '-', '@', "\t", "\r"], true)) {
+                    return "'".$cell;
+                }
+
+                return $cell;
+            }, $row);
+            fputcsv($stream, $safeRow);
         }
         rewind($stream);
         $csv = stream_get_contents($stream) ?: '';

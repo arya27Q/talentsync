@@ -111,7 +111,7 @@ class MsmeProjectController extends Controller
             'title' => ['required', 'string', 'max:200'],
             'category' => ['required', 'string', 'max:100'],
             'division' => ['nullable', 'string', 'max:120'],
-            'reward_tc' => ['required', 'integer', 'min:5'],
+            'reward_tc' => ['required', 'integer', 'min:5', 'max:1000000'],
             'deadline' => ['nullable', 'date'],
             'deadline_days' => ['nullable', 'integer', 'min:1', 'max:365'],
             'duration_label' => ['nullable', 'string', 'max:60'],
@@ -271,7 +271,7 @@ class MsmeProjectController extends Controller
             'title' => ['sometimes', 'required', 'string', 'max:200'],
             'category' => ['sometimes', 'required', 'string', 'max:100'],
             'division' => ['nullable', 'string', 'max:120'],
-            'reward_tc' => ['sometimes', 'required', 'integer', 'min:5'],
+            'reward_tc' => ['sometimes', 'required', 'integer', 'min:5', 'max:1000000'],
             'deadline' => ['nullable', 'date'],
             'deadline_days' => ['nullable', 'integer', 'min:1', 'max:365'],
             'duration_label' => ['nullable', 'string', 'max:60'],
@@ -284,8 +284,21 @@ class MsmeProjectController extends Controller
             'skills.*' => ['string', 'max:80'],
             'requires_endorsement' => ['nullable', 'boolean'],
             'benefit_badge' => ['nullable', 'string', 'max:120'],
-            'status' => ['nullable', 'string', 'in:open,in_progress,review,completed,cancelled'],
+            'status' => ['nullable', 'string', 'in:open,cancelled'],
         ]);
+
+        if ($project->status !== 'open') {
+            abort_if(
+                array_key_exists('reward_tc', $data) && (int) $data['reward_tc'] !== (int) $project->reward_tc,
+                409,
+                'Imbalan TimeCoin tidak dapat diubah setelah pelamar diterima dan escrow terkunci.',
+            );
+            abort_if(
+                array_key_exists('status', $data) && $data['status'] !== null && $data['status'] !== $project->status,
+                409,
+                'Status proyek yang sedang berjalan atau selesai tidak dapat diubah secara langsung.',
+            );
+        }
 
         if (isset($data['deadline_days']) && ! isset($data['deadline'])) {
             $data['deadline'] = now()->addDays((int) $data['deadline_days']);

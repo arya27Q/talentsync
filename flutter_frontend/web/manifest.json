@@ -1,11 +1,11 @@
 {
-    "name": "frontend",
-    "short_name": "frontend",
+    "name": "TalentSync",
+    "short_name": "TalentSync",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#F8FAFC",
+    "theme_color": "#1E3A8A",
+    "description": "TalentSync menghubungkan mahasiswa, peer mentor, dan mitra UMKM dalam ekosistem proyek berbasis Smart Escrow.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

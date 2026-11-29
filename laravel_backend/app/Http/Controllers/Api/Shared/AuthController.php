@@ -221,9 +221,15 @@ class AuthController extends Controller
         $identifier = $request->identifierValue();
         $password = $request->input('password');
 
+        $escapedIdentifier = addcslashes($identifier, '%_\\');
+        $canMatchEmailPrefix = $identifier !== ''
+            && ! str_contains($identifier, '@')
+            && ! str_contains($identifier, '%')
+            && ! str_contains($identifier, '_');
+
         $user = User::query()
             ->where('email', $identifier)
-            ->orWhere('email', 'like', $identifier . '@%')
+            ->when($canMatchEmailPrefix, fn ($q) => $q->orWhere('email', 'like', $escapedIdentifier.'@%'))
             ->orWhere('name', $identifier)
             ->orWhereHas('studentProfile', fn ($q) => $q->where('student_id_number', $identifier))
             ->first();
