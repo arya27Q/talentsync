@@ -1,8 +1,9 @@
-FROM php:8.4-apache
+FROM php:8.4-fpm
 
 WORKDIR /var/www/html
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
+    nginx \
     git \
     unzip \
     libzip-dev \
@@ -13,19 +14,40 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libonig-dev \
     && docker-php-ext-configure gd --with-freetype --with-jpeg \
     && docker-php-ext-install -j$(nproc) pdo_mysql mbstring exif pcntl bcmath gd zip intl \
-    && rm -f /etc/apache2/mods-enabled/mpm_event.* /etc/apache2/mods-enabled/mpm_worker.* \
-    && a2enmod mpm_prefork rewrite headers \
     && rm -rf /var/lib/apt/lists/*
-
-# Configure Apache DocumentRoot to Laravel's /public directory
-ENV APACHE_DOCUMENT_ROOT=/var/www/html/public
-RUN sed -ri -e 's!/var/www/html!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/sites-available/*.conf \
-    && sed -ri -e 's!/var/www/!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/apache2.conf /etc/apache2/conf-available/*.conf \
-    && printf 'ServerName localhost\n<Directory /var/www/html/public>\n    Options -Indexes +FollowSymLinks\n    AllowOverride All\n    Require all granted\n</Directory>\n' > /etc/apache2/conf-available/laravel.conf \
-    && a2enconf laravel
 
 # Configure PHP limits for image/PDF/ZIP uploads (KTM, CV, deliverables, voucher designs)
 RUN printf 'upload_max_filesize=20M\npost_max_size=25M\nmemory_limit=256M\nmax_execution_time=60\n' > /usr/local/etc/php/conf.d/uploads.ini
+
+# Configure Nginx template for Laravel API + static /storage serving
+RUN printf 'server {\n\
+    listen __PORT__ default_server;\n\
+    listen [::]:__PORT__ default_server;\n\
+    server_name _;\n\
+    root /var/www/html/public;\n\
+    index index.php index.html;\n\
+    client_max_body_size 25M;\n\
+\n\
+    add_header X-Frame-Options "SAMEORIGIN" always;\n\
+    add_header X-Content-Type-Options "nosniff" always;\n\
+\n\
+    location / {\n\
+        try_files $uri $uri/ /index.php?$query_string;\n\
+    }\n\
+\n\
+    location ~ \\.php$ {\n\
+        include fastcgi_params;\n\
+        fastcgi_pass 127.0.0.1:9000;\n\
+        fastcgi_index index.php;\n\
+        fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;\n\
+        fastcgi_read_timeout 60;\n\
+    }\n\
+\n\
+    location ~ /\\.(?!well-known).* {\n\
+        deny all;\n\
+    }\n\
+}\n' > /etc/nginx/sites-available/laravel.template \
+    && rm -f /etc/nginx/sites-enabled/default
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 

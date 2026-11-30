@@ -3,9 +3,9 @@ set -euo pipefail
 
 PORT="${PORT:-8080}"
 
-# Bind Apache dynamically to Railway's assigned PORT
-sed -ri "s/Listen [0-9]+/Listen ${PORT}/g" /etc/apache2/ports.conf
-sed -ri "s/<VirtualHost \*:[0-9]+>/<VirtualHost *:${PORT}>/g" /etc/apache2/sites-available/000-default.conf
+# Render Nginx site config for Railway's assigned PORT
+sed "s/__PORT__/${PORT}/g" /etc/nginx/sites-available/laravel.template > /etc/nginx/sites-enabled/laravel.conf
+nginx -t
 
 # Ensure storage & volume directories exist and are writable by www-data
 mkdir -p \
@@ -70,5 +70,6 @@ php artisan config:clear
 php artisan config:cache
 php artisan route:cache
 
-echo "[entrypoint] Starting Apache on port ${PORT}..."
-exec apache2-foreground
+echo "[entrypoint] Starting PHP-FPM & Nginx on port ${PORT}..."
+php-fpm -D
+exec nginx -g "daemon off;"
