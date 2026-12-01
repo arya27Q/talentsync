@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_frontend/core/constants/app_colors.dart';
 import 'package:flutter_frontend/core/network/api_exception.dart';
 import 'package:flutter_frontend/core/routes/app_routes.dart';
+import 'package:flutter_frontend/core/widgets/brand_logo.dart';
 import 'package:flutter_frontend/features/admin/data/admin_api.dart';
 
 class AdminLoginScreen extends StatefulWidget {
@@ -176,19 +177,7 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
                   children: [
                     Row(
                       children: [
-                        Container(
-                          width: 44,
-                          height: 44,
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.14),
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          child: const Icon(
-                            Icons.admin_panel_settings_rounded,
-                            color: AppColors.accentAmberGold,
-                            size: 24,
-                          ),
-                        ),
+                        const BrandLogo.mark(size: 46, borderRadius: 14),
                         const SizedBox(width: 12),
                         const Text(
                           'TalentSync',
@@ -296,19 +285,7 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
           children: [
             Row(
               children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFEEF2FF),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: const Icon(
-                    Icons.admin_panel_settings_rounded,
-                    color: AppColors.primaryNavy,
-                    size: 24,
-                  ),
-                ),
+                const BrandLogo.mark(size: 46, borderRadius: 14),
                 const SizedBox(width: 12),
                 const Expanded(
                   child: Column(

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_frontend/core/constants/app_colors.dart';
 import 'package:flutter_frontend/core/network/api_exception.dart';
 import 'package:flutter_frontend/core/routes/app_routes.dart';
+import 'package:flutter_frontend/core/widgets/brand_logo.dart';
 import 'package:flutter_frontend/features/admin/data/admin_api.dart';
 import 'package:flutter_frontend/features/admin/widgets/admin_catalog_panel.dart';
 import 'package:flutter_frontend/features/admin/widgets/admin_csv_dialog.dart';
@@ -1049,29 +1050,10 @@ class _AdminMainLayoutState extends State<AdminMainLayout> {
             padding: const EdgeInsets.symmetric(horizontal: 6),
             child: Row(
               children: [
-                Container(
-                  width: 42,
-                  height: 42,
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [Color(0xFF1E3A8A), Color(0xFF172554)],
-                    ),
-                    borderRadius: BorderRadius.circular(14),
-                    boxShadow: [
-                      BoxShadow(
-                        color: AppColors.primaryNavy.withValues(alpha: 0.22),
-                        blurRadius: 12,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  child: const Icon(
-                    Icons.admin_panel_settings_rounded,
-                    color: AppColors.accentAmberGold,
-                    size: 22,
-                  ),
+                const BrandLogo.mark(
+                  size: 44,
+                  borderRadius: 12,
+                  showShadow: true,
                 ),
                 const SizedBox(width: 11),
                 const Expanded(
