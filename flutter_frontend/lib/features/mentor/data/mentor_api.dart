@@ -191,8 +191,13 @@ class MentorApi {
           ))['data']
           as Map<String, dynamic>;
 
-  Future<Map<String, dynamic>> requestPremium() async =>
-      (await _client.post('/mentoring/mentor/premium-subscriptions'))['data']
+  Future<Map<String, dynamic>> requestPremium({
+    String paymentChannel = 'qris_sandbox',
+  }) async =>
+      (await _client.post(
+            '/mentoring/mentor/premium-subscriptions',
+            body: {'payment_channel': paymentChannel},
+          ))['data']
           as Map<String, dynamic>;
 
   Future<List<Map<String, dynamic>>> premiumHistory({int page = 1}) async =>

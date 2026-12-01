@@ -66,11 +66,80 @@ class _FakeAdminApi extends AdminApi {
   Future<List<Map<String, dynamic>>> pendingMentorPremium() async => [
     {
       'id': 4,
-      'price_idr': 99000,
+      'amount_idr': 50000,
       'payment_status': 'pending',
       'mentor': {'name': 'Nadia Kusuma', 'email': 'nadia@talentsync.id'},
     },
   ];
+
+  @override
+  Future<Map<String, dynamic>> subscriptions({String role = 'all'}) async => {
+    'summary': {
+      'active_msme_pro': 1,
+      'active_mentor_premium': 1,
+      'total_revenue_idr': 99000,
+    },
+    'items': [
+      {
+        'id': 1,
+        'role': 'msme',
+        'role_label': 'Mitra UMKM',
+        'user_name': 'Toko Bu Sri',
+        'plan_label': 'Partner Pro Bulanan',
+        'amount_idr': 49000,
+        'payment_channel': 'qris_sandbox',
+        'payment_reference': 'PRO-TEST01',
+        'status': 'active',
+        'is_active_now': true,
+      },
+      {
+        'id': 4,
+        'role': 'mentor',
+        'role_label': 'Peer Mentor',
+        'user_name': 'Nadia Kusuma',
+        'plan_label': 'Mentor Premium (30 Hari · 0% Admin)',
+        'amount_idr': 50000,
+        'payment_channel': 'auto_settlement',
+        'payment_reference': 'TS-MP-TEST01',
+        'status': 'active',
+        'is_active_now': true,
+      },
+    ],
+  };
+
+  @override
+  Future<Map<String, dynamic>> topUps({
+    String role = 'all',
+    int page = 1,
+  }) async => {
+    'summary': {
+      'total_top_up_tc': 125,
+      'total_top_up_idr': 125000,
+      'transactions_count': 2,
+    },
+    'items': [
+      {
+        'id': 1,
+        'user_name': 'Arya Pratama',
+        'role_label': 'Mahasiswa',
+        'amount_tc': 50,
+        'amount_idr': 50000,
+        'payment_channel': 'gopay',
+        'payment_reference': 'TOP-TEST01',
+        'status': 'completed',
+      },
+      {
+        'id': 2,
+        'user_name': 'Toko Bu Sri',
+        'role_label': 'Mitra UMKM',
+        'amount_tc': 75,
+        'amount_idr': 75000,
+        'payment_channel': 'va_bca',
+        'payment_reference': 'UMKM-TOP-TEST02',
+        'status': 'completed',
+      },
+    ],
+  };
 
   @override
   Future<List<Map<String, dynamic>>> disputes({String status = 'all'}) async => [

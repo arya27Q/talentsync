@@ -232,15 +232,14 @@ class MentoringWorkflowTest extends TestCase
             ])
             ->assertCreated();
 
-        $admin = $this->userWithRole('admin');
+        // Mentor Premium activates automatically once payment settlement is verified (no manual admin queue)
         $this->actingAs($mentor->fresh(), 'sanctum')
-            ->postJson('/api/mentoring/mentor/premium-subscriptions')
+            ->postJson('/api/mentoring/mentor/premium-subscriptions', [
+                'payment_channel' => 'qris_sandbox',
+            ])
             ->assertCreated()
-            ->assertJsonPath('data.payment_status', 'pending');
-        $subscription = \App\Models\MentorPremiumSubscription::firstOrFail();
-        $this->actingAs($admin, 'sanctum')
-            ->patchJson("/api/admin/mentor-premium-subscriptions/{$subscription->id}", ['payment_status' => 'paid'])
-            ->assertOk();
+            ->assertJsonPath('data.payment_status', 'paid')
+            ->assertJsonPath('data.is_premium', true);
 
         $this->actingAs($mentor->fresh(), 'sanctum')
             ->getJson('/api/wallet/summary')

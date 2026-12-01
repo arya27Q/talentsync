@@ -34,7 +34,12 @@ class _AdminMainLayoutState extends State<AdminMainLayout> {
 
   Map<String, dynamic> _dashboard = const {};
   List<Map<String, dynamic>> _cashOuts = const [];
-  List<Map<String, dynamic>> _premiumSubs = const [];
+  List<Map<String, dynamic>> _subscriptions = const [];
+  Map<String, dynamic> _subscriptionsSummary = const {};
+  String _subRoleFilter = 'all';
+  List<Map<String, dynamic>> _topUps = const [];
+  Map<String, dynamic> _topUpsSummary = const {};
+  String _topUpRoleFilter = 'all';
   List<Map<String, dynamic>> _disputes = const [];
   List<Map<String, dynamic>> _users = const [];
   int _usersPage = 1;
@@ -69,7 +74,7 @@ class _AdminMainLayoutState extends State<AdminMainLayout> {
         (
           label: 'Persetujuan',
           subtitle:
-              'Verifikasi pencairan dana Cash-Out dan aktivasi Mentor Premium',
+              'Pencairan Cash-Out, monitoring Langganan Pro otomatis, dan log Top-Up',
           group: 'OPERASIONAL',
           icon: Icons.fact_check_rounded,
         ),
@@ -142,12 +147,24 @@ class _AdminMainLayoutState extends State<AdminMainLayout> {
         case 1:
           final results = await Future.wait([
             _api.pendingCashOuts(),
-            _api.pendingMentorPremium(),
+            _api.subscriptions(role: _subRoleFilter),
+            _api.topUps(role: _topUpRoleFilter),
           ]);
           if (!mounted) return;
+          final subData = (results[1] as Map<String, dynamic>?) ?? const {};
+          final topUpData = (results[2] as Map<String, dynamic>?) ?? const {};
           setState(() {
-            _cashOuts = results[0];
-            _premiumSubs = results[1];
+            _cashOuts = results[0] as List<Map<String, dynamic>>;
+            _subscriptionsSummary =
+                (subData['summary'] as Map<String, dynamic>?) ?? const {};
+            _subscriptions = ((subData['items'] as List?) ?? const [])
+                .whereType<Map<String, dynamic>>()
+                .toList();
+            _topUpsSummary =
+                (topUpData['summary'] as Map<String, dynamic>?) ?? const {};
+            _topUps = ((topUpData['items'] as List?) ?? const [])
+                .whereType<Map<String, dynamic>>()
+                .toList();
           });
         case 2:
           final list = await _api.disputes(status: _disputeStatus);
@@ -300,18 +317,87 @@ class _AdminMainLayoutState extends State<AdminMainLayout> {
     }
   }
 
-  Future<void> _handleMentorPremium(int id, String paymentStatus) async {
+  Future<void> _openRevokeSubscriptionDialog(Map<String, dynamic> sub) async {
+    final reasonCtrl = TextEditingController();
+    final role = (sub['role'] as String?) ?? 'msme';
+    final id = (sub['id'] as num).toInt();
+    final userName = (sub['user_name'] as String?) ?? 'Pengguna';
+    final planLabel = (sub['plan_label'] as String?) ?? 'Premium';
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text(
+          'Cabut Status $planLabel',
+          style: const TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w800,
+            color: AppColors.darkSlate,
+          ),
+        ),
+        content: SizedBox(
+          width: 420,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Status Premium milik $userName akan segera dinonaktifkan dan tindakan ini dicatat ke Audit Log.',
+                style: const TextStyle(fontSize: 13, color: _captionSlate),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: reasonCtrl,
+                maxLines: 3,
+                decoration: _softInputDecoration(
+                  'Alasan pencabutan (min. 5 karakter, misal: pembayaran gagal/chargeback)',
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFB91C1C),
+            ),
+            onPressed: () {
+              if (reasonCtrl.text.trim().length < 5) {
+                _showSnack('Alasan minimal 5 karakter.', isError: true);
+                return;
+              }
+              Navigator.pop(ctx, true);
+            },
+            child: const Text('Cabut Status Pro'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) {
+      reasonCtrl.dispose();
+      return;
+    }
+
     try {
-      await _api.resolveMentorPremium(id, paymentStatus);
-      if (!mounted) return;
-      _showSnack(
-        paymentStatus == 'paid'
-            ? 'Status Mentor Premium berhasil diaktifkan.'
-            : 'Pengajuan Mentor Premium ditolak.',
+      await _api.revokeSubscription(
+        role: role,
+        id: id,
+        reason: reasonCtrl.text.trim(),
       );
+      if (!mounted) return;
+      _showSnack('Status $planLabel milik $userName berhasil dicabut.');
       await _loadCurrentSection();
     } on ApiException catch (e) {
       if (mounted) _showSnack(e.message, isError: true);
+    } finally {
+      reasonCtrl.dispose();
     }
   }
 
@@ -1538,8 +1624,12 @@ class _AdminMainLayoutState extends State<AdminMainLayout> {
 
   Widget _buildActionQueueBanner(Map<String, dynamic> queues) {
     final cashOuts = (queues['pending_cash_outs'] as num?)?.toInt() ?? 0;
-    final premium = (queues['pending_mentor_premium'] as num?)?.toInt() ?? 0;
     final disputes = (queues['open_disputes'] as num?)?.toInt() ?? 0;
+    final subs =
+        (_dashboard['subscriptions'] as Map<String, dynamic>?) ?? const {};
+    final activePro =
+        ((subs['active_msme_pro'] as num?)?.toInt() ?? 0) +
+        ((subs['active_mentor_premium'] as num?)?.toInt() ?? 0);
 
     return Container(
       width: double.infinity,
@@ -1582,7 +1672,7 @@ class _AdminMainLayoutState extends State<AdminMainLayout> {
                 runSpacing: 6,
                 children: [
                   _bannerPill('$cashOuts Cash-Out pending'),
-                  _bannerPill('$premium Mentor Premium pending'),
+                  _bannerPill('$activePro Langganan Pro aktif'),
                   _bannerPill('$disputes Sengketa terbuka'),
                 ],
               ),
@@ -1681,48 +1771,372 @@ class _AdminMainLayoutState extends State<AdminMainLayout> {
             ),
     );
 
-    final premiumCard = _panelCard(
-      title: 'Antrean Upgrade Mentor Premium (${_premiumSubs.length})',
-      subtitle: 'Konfirmasi pembayaran paket 0% potongan admin',
-      child: _premiumSubs.isEmpty
-          ? _emptyStateBox(
+    final activeMsmePro =
+        (_subscriptionsSummary['active_msme_pro'] as num?)?.toInt() ?? 0;
+    final activeMentorPro =
+        (_subscriptionsSummary['active_mentor_premium'] as num?)?.toInt() ?? 0;
+    final totalSubRev =
+        (_subscriptionsSummary['total_revenue_idr'] as num?)?.toInt() ?? 0;
+
+    final subscriptionsCard = _panelCard(
+      title: 'Langganan Premium Otomatis (${_subscriptions.length})',
+      subtitle:
+          'UMKM Partner Pro & Peer Mentor aktif otomatis setelah pembayaran terverifikasi sistem',
+      trailing: SizedBox(
+        width: 155,
+        child: DropdownButtonFormField<String>(
+          initialValue: _subRoleFilter,
+          isExpanded: true,
+          decoration: _softInputDecoration('Peran'),
+          items: const [
+            DropdownMenuItem(value: 'all', child: Text('Semua')),
+            DropdownMenuItem(value: 'msme', child: Text('Mitra UMKM')),
+            DropdownMenuItem(value: 'mentor', child: Text('Peer Mentor')),
+          ],
+          onChanged: (v) {
+            if (v == null) return;
+            setState(() => _subRoleFilter = v);
+            _loadCurrentSection();
+          },
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _softSummaryChip(
+                Icons.storefront_rounded,
+                '$activeMsmePro UMKM Pro',
+                const Color(0xFFEEF2FF),
+                AppColors.primaryNavy,
+              ),
+              _softSummaryChip(
+                Icons.workspace_premium_rounded,
+                '$activeMentorPro Mentor Pro',
+                const Color(0xFFFFFBEB),
+                const Color(0xFFB45309),
+              ),
+              _softSummaryChip(
+                Icons.payments_rounded,
+                'Total ${_formatRupiah(totalSubRev)}',
+                const Color(0xFFECFDF5),
+                const Color(0xFF15803D),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (_subscriptions.isEmpty)
+            _emptyStateBox(
               Icons.workspace_premium_rounded,
-              'Tidak ada pengajuan Mentor Premium yang menunggu.',
+              'Belum ada transaksi langganan Premium pada filter ini.',
             )
-          : Column(
-              children: _premiumSubs.map((item) {
-                final mentor =
-                    (item['mentor'] as Map<String, dynamic>?) ?? const {};
-                final id = (item['id'] as num).toInt();
-                return _approvalTile(
-                  initials: _initials((mentor['name'] as String?) ?? 'M'),
-                  title:
-                      '${mentor['name'] ?? 'Mentor'} · ${mentor['email'] ?? ''}',
-                  subtitle:
-                      'Tagihan Rp${item['price_idr'] ?? 0} · Status: ${item['payment_status'] ?? 'pending'}',
-                  onApprove: () => _handleMentorPremium(id, 'paid'),
-                  onReject: () => _handleMentorPremium(id, 'failed'),
-                  approveLabel: 'Aktifkan Premium',
-                  rejectLabel: 'Tolak',
-                );
-              }).toList(),
-            ),
+          else
+            ..._subscriptions.map((item) {
+              final role = (item['role'] as String?) ?? 'msme';
+              final roleLabel = (item['role_label'] as String?) ?? 'Pengguna';
+              final userName = (item['user_name'] as String?) ?? 'Pengguna';
+              final planLabel = (item['plan_label'] as String?) ?? 'Premium';
+              final amountIdr = (item['amount_idr'] as num?)?.toInt() ?? 0;
+              final ref = (item['payment_reference'] as String?) ?? '-';
+              final channel = (item['payment_channel'] as String?) ?? 'qris';
+              final isActiveNow = item['is_active_now'] == true;
+              final status = (item['status'] as String?) ?? 'active';
+
+              return Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFAFBFD),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: _softBorder),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: role == 'msme'
+                                ? const Color(0xFFEEF2FF)
+                                : const Color(0xFFFFFBEB),
+                            borderRadius: BorderRadius.circular(11),
+                          ),
+                          child: Icon(
+                            role == 'msme'
+                                ? Icons.storefront_rounded
+                                : Icons.workspace_premium_rounded,
+                            size: 18,
+                            color: role == 'msme'
+                                ? AppColors.primaryNavy
+                                : const Color(0xFFB45309),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '$userName · $roleLabel',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.darkSlate,
+                                ),
+                              ),
+                              Text(
+                                '$planLabel · ${_formatRupiah(amountIdr)} · $channel',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: _captionSlate,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        _statusBadge(isActiveNow ? 'active' : status),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Ref: $ref · Diproses Sistem Otomatis',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              color: _captionSlate,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                        if (isActiveNow) ...[
+                          const SizedBox(width: 8),
+                          _tonalActionButton(
+                            label: 'Cabut Pro',
+                            bg: const Color(0xFFFEF2F2),
+                            fg: const Color(0xFFB91C1C),
+                            height: 32,
+                            onPressed: () =>
+                                _openRevokeSubscriptionDialog(item),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ],
+                ),
+              );
+            }),
+        ],
+      ),
+    );
+
+    final totalTopUpTc =
+        (_topUpsSummary['total_top_up_tc'] as num?)?.toInt() ?? 0;
+    final totalTopUpIdr =
+        (_topUpsSummary['total_top_up_idr'] as num?)?.toInt() ?? 0;
+
+    final topUpsCard = _panelCard(
+      title: 'Log Pembayaran Top-Up TimeCoin (${_topUps.length})',
+      subtitle:
+          'Dana Top-Up Mahasiswa & Mitra UMKM yang terverifikasi masuk otomatis ke sistem',
+      trailing: SizedBox(
+        width: 155,
+        child: DropdownButtonFormField<String>(
+          initialValue: _topUpRoleFilter,
+          isExpanded: true,
+          decoration: _softInputDecoration('Peran'),
+          items: const [
+            DropdownMenuItem(value: 'all', child: Text('Semua')),
+            DropdownMenuItem(value: 'student', child: Text('Mahasiswa')),
+            DropdownMenuItem(value: 'msme', child: Text('Mitra UMKM')),
+          ],
+          onChanged: (v) {
+            if (v == null) return;
+            setState(() => _topUpRoleFilter = v);
+            _loadCurrentSection();
+          },
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _softSummaryChip(
+                Icons.toll_rounded,
+                '+$totalTopUpTc TC Terkredit',
+                const Color(0xFFFFFBEB),
+                const Color(0xFFB45309),
+              ),
+              _softSummaryChip(
+                Icons.account_balance_wallet_rounded,
+                'Dana Masuk ${_formatRupiah(totalTopUpIdr)}',
+                const Color(0xFFECFDF5),
+                const Color(0xFF15803D),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (_topUps.isEmpty)
+            _emptyStateBox(
+              Icons.receipt_long_rounded,
+              'Belum ada pembayaran Top-Up TimeCoin tercatat.',
+            )
+          else
+            ..._topUps.map((item) {
+              final userName = (item['user_name'] as String?) ?? 'Pengguna';
+              final roleLabel = (item['role_label'] as String?) ?? 'Mahasiswa';
+              final tc = (item['amount_tc'] as num?)?.toInt() ?? 0;
+              final idr = (item['amount_idr'] as num?)?.toInt() ?? 0;
+              final channel = (item['payment_channel'] as String?) ?? 'qris';
+              final ref = (item['payment_reference'] as String?) ?? '-';
+              return Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFAFBFD),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: _softBorder),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFECFDF5),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Icon(
+                        Icons.add_card_rounded,
+                        size: 18,
+                        color: Color(0xFF15803D),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '$userName · $roleLabel',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.darkSlate,
+                            ),
+                          ),
+                          Text(
+                            'Ref: $ref · Via $channel · ${_formatRupiah(idr)}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: _captionSlate,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Text(
+                      '+$tc TC',
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF15803D),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }),
+        ],
+      ),
     );
 
     if (width >= 960) {
-      return Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      return Column(
         children: [
-          Expanded(child: cashOutCard),
-          const SizedBox(width: 16),
-          Expanded(child: premiumCard),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: cashOutCard),
+              const SizedBox(width: 16),
+              Expanded(child: subscriptionsCard),
+            ],
+          ),
+          const SizedBox(height: 16),
+          topUpsCard,
         ],
       );
     }
 
     return Column(
-      children: [cashOutCard, const SizedBox(height: 16), premiumCard],
+      children: [
+        cashOutCard,
+        const SizedBox(height: 16),
+        subscriptionsCard,
+        const SizedBox(height: 16),
+        topUpsCard,
+      ],
     );
+  }
+
+  Widget _softSummaryChip(IconData icon, String label, Color bg, Color fg) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: fg),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: fg,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _formatRupiah(int amount) {
+    final digits = amount.toString();
+    final buf = StringBuffer();
+    for (var i = 0; i < digits.length; i++) {
+      if (i > 0 && (digits.length - i) % 3 == 0) buf.write('.');
+      buf.write(digits[i]);
+    }
+    return 'Rp$buf';
   }
 
   Widget _buildDisputesSection() {

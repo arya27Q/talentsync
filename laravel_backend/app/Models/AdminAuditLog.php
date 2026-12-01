@@ -48,4 +48,25 @@ class AdminAuditLog extends Model
             'user_agent' => $request->userAgent() ? mb_substr((string) $request->userAgent(), 0, 255) : null,
         ]);
     }
+
+    public static function recordSystem(
+        string $action,
+        ?string $targetType = null,
+        ?int $targetId = null,
+        ?string $targetLabel = null,
+        ?string $details = null,
+        ?string $ipAddress = null,
+        ?string $userAgent = 'TalentSync Automated System',
+    ): self {
+        return self::create([
+            'admin_id' => null,
+            'action' => $action,
+            'target_type' => $targetType,
+            'target_id' => $targetId,
+            'target_label' => $targetLabel ? mb_substr($targetLabel, 0, 255) : null,
+            'details' => $details,
+            'ip_address' => $ipAddress,
+            'user_agent' => $userAgent ? mb_substr($userAgent, 0, 255) : null,
+        ]);
+    }
 }

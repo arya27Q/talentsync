@@ -187,6 +187,9 @@ Route::middleware(['auth:sanctum', 'role:admin'])->prefix('admin')->group(functi
     Route::post('/announcements/broadcast', [AdminPortalController::class, 'broadcastAnnouncement']);
     Route::get('/mentor-premium-subscriptions/pending', [AdminMentorPremiumController::class, 'pending']);
     Route::patch('/mentor-premium-subscriptions/{subscription}', [AdminMentorPremiumController::class, 'resolve']);
+    Route::get('/subscriptions', [AdminPortalController::class, 'subscriptions']);
+    Route::patch('/subscriptions/{role}/{id}/revoke', [AdminPortalController::class, 'revokeSubscription'])->middleware('throttle:15,1');
+    Route::get('/top-ups', [AdminPortalController::class, 'topUps']);
     Route::get('/cash-outs/pending', [WalletController::class, 'pendingCashOuts']);
 });
 

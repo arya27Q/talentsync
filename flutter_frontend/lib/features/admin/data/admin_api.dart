@@ -106,6 +106,36 @@ class AdminApi {
     );
   }
 
+  Future<Map<String, dynamic>> subscriptions({String role = 'all'}) async {
+    final res = await _client.get(
+      '/admin/subscriptions',
+      query: {if (role != 'all') 'role': role},
+    );
+    return (res['data'] as Map<String, dynamic>?) ?? const {};
+  }
+
+  Future<void> revokeSubscription({
+    required String role,
+    required int id,
+    required String reason,
+  }) async {
+    await _client.patch(
+      '/admin/subscriptions/$role/$id/revoke',
+      body: {'reason': reason.trim()},
+    );
+  }
+
+  Future<Map<String, dynamic>> topUps({
+    String role = 'all',
+    int page = 1,
+  }) async {
+    final res = await _client.get(
+      '/admin/top-ups',
+      query: {if (role != 'all') 'role': role, 'page': '$page'},
+    );
+    return (res['data'] as Map<String, dynamic>?) ?? const {};
+  }
+
   Future<List<Map<String, dynamic>>> disputes({String status = 'all'}) async {
     final res = await _client.get(
       '/admin/disputes',

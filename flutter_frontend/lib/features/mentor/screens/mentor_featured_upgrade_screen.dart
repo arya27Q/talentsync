@@ -38,12 +38,20 @@ class _MentorFeaturedUpgradeScreenState
     try {
       final result = await MentorApi.instance.requestPremium();
       if (!mounted) return;
+      final isAutoActive =
+          result['is_premium'] == true || result['payment_status'] == 'paid';
       await showDialog<void>(
         context: context,
         builder: (dialogContext) => AlertDialog(
-          title: const Text('Pengajuan Premium terkirim'),
+          title: Text(
+            isAutoActive
+                ? 'Mentor Premium Aktif!'
+                : 'Pengajuan Premium terkirim',
+          ),
           content: Text(
-            'Referensi ${result['payment_reference']}. Aktivasi dilakukan setelah admin memverifikasi pembayaran Rp${result['amount_idr']}.',
+            isAutoActive
+                ? 'Pembayaran ${_rupiah((result['amount_idr'] as num?)?.toInt() ?? 50000)} (Ref: ${result['payment_reference']}) telah terverifikasi otomatis oleh sistem. Potongan pencairan Anda kini 0% selama 30 hari.'
+                : 'Referensi ${result['payment_reference']}. Aktivasi dilakukan otomatis begitu pembayaran Rp${result['amount_idr']} terkonfirmasi masuk.',
           ),
           actions: [
             FilledButton(

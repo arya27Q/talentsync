@@ -287,6 +287,96 @@ class AdminPortalTest extends TestCase
             ->assertOk();
     }
 
+    public function test_automated_payment_settlement_logs_activity_and_admin_can_monitor_subscriptions_and_topups(): void
+    {
+        $admin = $this->userWithRole('admin');
+        $student = $this->userWithRole('student');
+        $msme = $this->userWithRole('msme');
+        $mentor = $this->userWithRole('mentor');
+
+        \App\Models\MentorProfile::create([
+            'user_id' => $mentor->id,
+            'title_headline' => 'Peer Mentor UI/UX',
+            'verification_status' => 'approved',
+            'is_premium' => false,
+        ]);
+        UmkmProfile::create([
+            'user_id' => $msme->id,
+            'business_name' => 'Warung Kopi Pro',
+            'business_sector' => 'Kuliner',
+            'address' => 'Surabaya',
+            'is_verified' => true,
+            'is_premium' => false,
+        ]);
+
+        // 1. Unsettled / failed payment MUST be blocked (HTTP 402) and NOT activate Premium or credit Top-Up
+        $this->actingAs($mentor, 'sanctum')
+            ->postJson('/api/mentoring/mentor/premium-subscriptions', [
+                'payment_channel' => 'qris_sandbox',
+                'settlement_status' => 'failed',
+            ])
+            ->assertStatus(402);
+        $this->assertFalse((bool) \App\Models\MentorProfile::where('user_id', $mentor->id)->value('is_premium'));
+
+        $this->actingAs($student, 'sanctum')
+            ->postJson('/api/wallet/top-up', [
+                'amount_tc' => 50,
+                'payment_channel' => 'qris_sandbox',
+                'settlement_status' => 'pending',
+            ])
+            ->assertStatus(402);
+        $this->assertSame(0, (int) (TimeCoinWallet::where('user_id', $student->id)->value('balance') ?? 0));
+
+        // 2. Settled payments auto-activate Mentor Premium, MSME Partner Pro, and credit Student Top-Up
+        $this->actingAs($mentor, 'sanctum')
+            ->postJson('/api/mentoring/mentor/premium-subscriptions', ['payment_channel' => 'va_bca'])
+            ->assertCreated()
+            ->assertJsonPath('data.payment_status', 'paid')
+            ->assertJsonPath('data.is_premium', true);
+
+        $msmeSubId = (int) $this->actingAs($msme, 'sanctum')
+            ->postJson('/api/msme/subscription', ['plan_type' => 'monthly', 'payment_channel' => 'qris_sandbox'])
+            ->assertCreated()
+            ->assertJsonPath('data.is_premium', true)
+            ->json('data.active_subscription.id');
+
+        $this->actingAs($student, 'sanctum')
+            ->postJson('/api/wallet/top-up', ['amount_tc' => 75, 'payment_channel' => 'gopay'])
+            ->assertCreated()
+            ->assertJsonPath('data.balance_tc', 75);
+
+        // 3. Admin monitors unified subscriptions (UMKM + Mentor), top-ups (Mahasiswa), and system activity logs
+        $this->actingAs($admin, 'sanctum')
+            ->getJson('/api/admin/subscriptions')
+            ->assertOk()
+            ->assertJsonPath('data.summary.active_msme_pro', 1)
+            ->assertJsonPath('data.summary.active_mentor_premium', 1)
+            ->assertJsonPath('data.summary.total_revenue_idr', 99000)
+            ->assertJsonCount(2, 'data.items');
+
+        $this->actingAs($admin, 'sanctum')
+            ->getJson('/api/admin/top-ups')
+            ->assertOk()
+            ->assertJsonPath('data.summary.total_top_up_tc', 75)
+            ->assertJsonPath('data.summary.total_top_up_idr', 75000)
+            ->assertJsonCount(1, 'data.items');
+
+        $this->actingAs($admin, 'sanctum')
+            ->getJson('/api/admin/audit-logs')
+            ->assertOk()
+            ->assertJsonPath('meta.total', 3)
+            ->assertJsonPath('data.0.admin_name', 'Sistem Otomatis');
+
+        // 4. Admin can emergency-revoke MSME Partner Pro if needed
+        $this->actingAs($admin, 'sanctum')
+            ->patchJson("/api/admin/subscriptions/msme/{$msmeSubId}/revoke", [
+                'reason' => 'Terindikasi chargeback pada pembayaran bulanan.',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'revoked');
+        $this->assertFalse((bool) UmkmProfile::where('user_id', $msme->id)->value('is_premium'));
+    }
+
     private function userWithRole(string $role): User
     {
         $roleModel = Role::firstOrCreate(['name' => $role], ['description' => ucfirst($role)]);

@@ -13,6 +13,7 @@ use App\Models\RewardRedemption;
 use App\Models\TimeCoinTransaction;
 use App\Models\TimeCoinWallet;
 use App\Models\User;
+use App\Services\PaymentSettlementService;
 use App\Services\WalletService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -20,8 +21,10 @@ use Illuminate\Support\Facades\DB;
 
 class WalletController extends Controller
 {
-    public function __construct(private readonly WalletService $walletService)
-    {
+    public function __construct(
+        private readonly WalletService $walletService,
+        private readonly PaymentSettlementService $settlement,
+    ) {
     }
 
     public function summary(Request $request): JsonResponse
@@ -108,20 +111,49 @@ class WalletController extends Controller
     public function topUp(TopUpWalletRequest $request): JsonResponse
     {
         $data = $request->validated();
+        $amountTc = (int) $data['amount_tc'];
+        $channel = $data['payment_channel'] ?? 'qris_sandbox';
+
+        $verified = $this->settlement->verifySettlement(
+            'TOP',
+            $amountTc * 1000,
+            $channel,
+            $data['payment_reference'] ?? null,
+            $data['settlement_status'] ?? 'settled',
+        );
+
         $topUp = $this->walletService->topUp(
             $request->user(),
-            (int) $data['amount_tc'],
-            $data['payment_channel'] ?? 'qris_sandbox',
+            $amountTc,
+            $verified['channel'],
+            $verified['reference'],
         );
         $wallet = TimeCoinWallet::where('user_id', $request->user()->id)->first();
 
+        $user = $request->user()->loadMissing('roleRecord');
+        $roleLabel = match ($user->roleRecord?->name) {
+            'msme' => 'UMKM',
+            'mentor' => 'Mentor',
+            default => 'Mahasiswa',
+        };
+        $this->settlement->recordSystemActivity(
+            $request,
+            $user,
+            'system_wallet_top_up',
+            'wallet_top_up',
+            $topUp->id,
+            "{$user->name} ({$roleLabel}) · +{$topUp->amount_tc} TC",
+            "Top-Up otomatis terverifikasi Rp".number_format($topUp->amount_idr, 0, ',', '.')." via {$verified['channel']} (Ref: {$topUp->payment_reference}).",
+        );
+
         return response()->json([
             'status' => 'success',
-            'message' => "Top-Up {$topUp->amount_tc} TC berhasil diproses.",
+            'message' => "Top-Up {$topUp->amount_tc} TC berhasil diproses otomatis.",
             'data' => [
                 'id' => $topUp->id,
                 'amount_tc' => $topUp->amount_tc,
                 'amount_idr' => $topUp->amount_idr,
+                'payment_channel' => $topUp->payment_channel,
                 'payment_reference' => $topUp->payment_reference,
                 'balance_tc' => $wallet?->balance ?? 0,
             ],

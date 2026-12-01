@@ -13,6 +13,7 @@ use App\Models\TimeCoinWallet;
 use App\Models\UmkmProfile;
 use App\Models\WalletTopUp;
 use App\Services\NotificationDispatcher;
+use App\Services\PaymentSettlementService;
 use App\Services\TimeCoinLedgerService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -31,6 +32,7 @@ class MsmeFinanceController extends Controller
     public function __construct(
         private readonly TimeCoinLedgerService $ledger,
         private readonly NotificationDispatcher $notifications,
+        private readonly PaymentSettlementService $settlement,
     ) {
     }
 
@@ -189,6 +191,8 @@ class MsmeFinanceController extends Controller
         $data = $request->validate([
             'amount_tc' => ['required', 'integer', 'min:10', 'max:100000'],
             'payment_channel' => ['sometimes', 'string', 'in:qris_sandbox,va_bca,va_mandiri,gopay'],
+            'payment_reference' => ['sometimes', 'nullable', 'string', 'max:80'],
+            'settlement_status' => ['sometimes', 'nullable', 'string', 'max:30'],
         ], [
             'amount_tc.min' => 'Minimal top-up adalah 10 TC (Rp10.000).',
             'amount_tc.max' => 'Maksimal top-up adalah 100.000 TC per transaksi.',
@@ -202,7 +206,15 @@ class MsmeFinanceController extends Controller
         $adminFeeIdr = (int) round($baseIdr * $adminFeePercent / 100);
         $totalPayableIdr = $baseIdr + $adminFeeIdr;
 
-        $result = DB::transaction(function () use ($user, $amountTc, $totalPayableIdr, $channel) {
+        $verified = $this->settlement->verifySettlement(
+            'UMKM-TOP',
+            $totalPayableIdr,
+            $channel,
+            $data['payment_reference'] ?? null,
+            $data['settlement_status'] ?? 'settled',
+        );
+
+        $result = DB::transaction(function () use ($user, $amountTc, $totalPayableIdr, $verified) {
             $wallet = TimeCoinWallet::firstOrCreate(
                 ['user_id' => $user->id],
                 ['balance' => 0, 'locked_balance' => 0]
@@ -213,8 +225,8 @@ class MsmeFinanceController extends Controller
                 'user_id' => $user->id,
                 'amount_tc' => $amountTc,
                 'amount_idr' => $totalPayableIdr,
-                'payment_channel' => $channel,
-                'payment_reference' => 'UMKM-TOP-'.strtoupper(Str::random(8)),
+                'payment_channel' => $verified['channel'],
+                'payment_reference' => $verified['reference'],
                 'status' => 'completed',
             ]);
 
@@ -225,6 +237,17 @@ class MsmeFinanceController extends Controller
                 'balance_tc' => (int) $lockedWallet->fresh()->balance,
             ];
         }, 3);
+
+        $businessName = $user->umkmProfile?->business_name ?: $user->name;
+        $this->settlement->recordSystemActivity(
+            $request,
+            $user,
+            'system_wallet_top_up',
+            'wallet_top_up',
+            $result['top_up']->id,
+            "{$businessName} (UMKM) · +{$amountTc} TC",
+            "Top-Up otomatis terverifikasi Rp".number_format($totalPayableIdr, 0, ',', '.')." via {$verified['channel']} (Ref: {$verified['reference']}).",
+        );
 
         $this->notifications->send(
             $user,
@@ -347,15 +370,26 @@ class MsmeFinanceController extends Controller
         $data = $request->validate([
             'plan_type' => ['required', 'string', 'in:monthly,yearly'],
             'payment_channel' => ['sometimes', 'string', 'in:qris_sandbox,va_bca,va_mandiri,gopay'],
+            'payment_reference' => ['sometimes', 'nullable', 'string', 'max:80'],
+            'settlement_status' => ['sometimes', 'nullable', 'string', 'max:30'],
         ]);
 
         $planType = $data['plan_type'];
         $channel = $data['payment_channel'] ?? 'qris_sandbox';
         $priceIdr = self::PLAN_PRICES_IDR[$planType];
-        $startsAt = now();
-        $expiresAt = $planType === 'yearly' ? now()->addYear() : now()->addMonth();
 
-        $subscription = DB::transaction(function () use ($user, $planType, $priceIdr, $channel, $startsAt, $expiresAt) {
+        $verified = $this->settlement->verifySettlement(
+            'PRO',
+            $priceIdr,
+            $channel,
+            $data['payment_reference'] ?? null,
+            $data['settlement_status'] ?? 'settled',
+        );
+
+        $startsAt = $verified['settled_at'];
+        $expiresAt = $planType === 'yearly' ? $startsAt->copy()->addYear() : $startsAt->copy()->addMonth();
+
+        $subscription = DB::transaction(function () use ($user, $planType, $priceIdr, $verified, $startsAt, $expiresAt) {
             MsmeSubscription::where('user_id', $user->id)
                 ->where('status', 'active')
                 ->update(['status' => 'replaced']);
@@ -364,8 +398,8 @@ class MsmeFinanceController extends Controller
                 'user_id' => $user->id,
                 'plan_type' => $planType,
                 'price_idr' => $priceIdr,
-                'payment_channel' => $channel,
-                'payment_reference' => 'PRO-'.strtoupper(Str::random(10)),
+                'payment_channel' => $verified['channel'],
+                'payment_reference' => $verified['reference'],
                 'status' => 'active',
                 'starts_at' => $startsAt,
                 'expires_at' => $expiresAt,
@@ -389,6 +423,16 @@ class MsmeFinanceController extends Controller
         }, 3);
 
         $planLabel = $planType === 'yearly' ? 'Tahunan' : 'Bulanan';
+        $businessName = $user->umkmProfile?->business_name ?: $user->name;
+        $this->settlement->recordSystemActivity(
+            $request,
+            $user,
+            'system_msme_pro_activated',
+            'msme_subscription',
+            $subscription->id,
+            "{$businessName} · Partner Pro {$planLabel} (Rp".number_format($priceIdr, 0, ',', '.').')',
+            "Aktivasi otomatis setelah dana terverifikasi via {$verified['channel']} (Ref: {$verified['reference']}). Berlaku s/d {$expiresAt->format('d M Y')}.",
+        );
         $this->notifications->send(
             $user,
             'msme_partner_pro_activated',

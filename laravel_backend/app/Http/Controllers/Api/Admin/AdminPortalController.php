@@ -10,6 +10,7 @@ use App\Models\EscrowDispute;
 use App\Models\MentoringClass;
 use App\Models\MentorPremiumSubscription;
 use App\Models\MentorProfile;
+use App\Models\MsmeSubscription;
 use App\Models\Project;
 use App\Models\Reward;
 use App\Models\StudentProfile;
@@ -17,6 +18,7 @@ use App\Models\TimeCoinTransaction;
 use App\Models\TimeCoinWallet;
 use App\Models\UmkmProfile;
 use App\Models\User;
+use App\Models\WalletTopUp;
 use App\Services\NotificationDispatcher;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -82,6 +84,13 @@ class AdminPortalController extends Controller
                 'economy' => [
                     'total_circulating_tc' => (int) TimeCoinWallet::sum('balance'),
                     'total_locked_escrow_tc' => (int) TimeCoinWallet::sum('locked_balance'),
+                    'total_top_up_idr' => (int) WalletTopUp::where('status', 'completed')->sum('amount_idr'),
+                    'total_subscription_revenue_idr' => (int) MsmeSubscription::whereIn('status', ['active', 'replaced', 'expired'])->sum('price_idr')
+                        + (int) MentorPremiumSubscription::where('payment_status', 'paid')->sum('amount_idr'),
+                ],
+                'subscriptions' => [
+                    'active_msme_pro' => UmkmProfile::where('is_premium', true)->count(),
+                    'active_mentor_premium' => MentorProfile::where('is_premium', true)->count(),
                 ],
                 'queues' => [
                     'pending_cash_outs' => CashOutRequest::where('status', 'pending_transfer')->count(),
@@ -492,8 +501,9 @@ class AdminPortalController extends Controller
             'status' => 'success',
             'data' => $paginated->getCollection()->map(fn (AdminAuditLog $log) => [
                 'id' => $log->id,
-                'admin_name' => $log->admin?->name ?? 'Admin',
-                'admin_email' => $log->admin?->email ?? '',
+                'admin_name' => $log->admin_id === null ? 'Sistem Otomatis' : ($log->admin?->name ?? 'Admin'),
+                'admin_email' => $log->admin_id === null ? 'system@talentsync.id' : ($log->admin?->email ?? ''),
+                'is_system' => $log->admin_id === null,
                 'action' => $log->action,
                 'target_type' => $log->target_type,
                 'target_id' => $log->target_id,
@@ -1001,7 +1011,7 @@ class AdminPortalController extends Controller
             foreach ($logs as $log) {
                 $rows[] = [
                     $log->id,
-                    $log->admin?->name ?? 'Admin',
+                    $log->admin_id === null ? 'Sistem Otomatis' : ($log->admin?->name ?? 'Admin'),
                     $log->action,
                     $log->target_label ?? '',
                     $log->details ?? '',
@@ -1044,6 +1054,232 @@ class AdminPortalController extends Controller
                 'filename' => 'talentsync_'.str_replace('-', '_', $resource).'_'.now()->format('Ymd_His').'.csv',
                 'rows_count' => max(count($rows) - 1, 0),
                 'csv' => $csv,
+            ],
+        ]);
+    }
+
+    /**
+     * Monitoring terpadu seluruh langganan Premium otomatis (UMKM Partner Pro & Peer Mentor Premium).
+     */
+    public function subscriptions(Request $request): JsonResponse
+    {
+        $role = trim((string) $request->query('role', 'all'));
+
+        $items = collect();
+
+        if ($role === 'all' || $role === 'msme') {
+            $msmeSubs = MsmeSubscription::query()
+                ->with(['user:id,name,email', 'user.umkmProfile:id,user_id,business_name,is_premium'])
+                ->latest('id')
+                ->limit(50)
+                ->get()
+                ->map(fn (MsmeSubscription $sub) => [
+                    'id' => $sub->id,
+                    'role' => 'msme',
+                    'role_label' => 'Mitra UMKM',
+                    'user_id' => $sub->user_id,
+                    'user_name' => $sub->user?->umkmProfile?->business_name ?: ($sub->user?->name ?? 'Mitra UMKM'),
+                    'user_email' => $sub->user?->email ?? '',
+                    'plan_label' => $sub->plan_type === 'yearly' ? 'Partner Pro Tahunan' : 'Partner Pro Bulanan',
+                    'amount_idr' => (int) $sub->price_idr,
+                    'payment_channel' => $sub->payment_channel ?? 'qris_sandbox',
+                    'payment_reference' => $sub->payment_reference,
+                    'status' => $sub->status,
+                    'is_active_now' => $sub->status === 'active'
+                        && (bool) ($sub->user?->umkmProfile?->is_premium ?? false)
+                        && (! $sub->expires_at || $sub->expires_at->isFuture()),
+                    'starts_at' => $sub->starts_at?->toIso8601String(),
+                    'expires_at' => $sub->expires_at?->toIso8601String(),
+                    'created_at' => $sub->created_at?->toIso8601String(),
+                ]);
+            $items = $items->concat($msmeSubs);
+        }
+
+        if ($role === 'all' || $role === 'mentor') {
+            $mentorSubs = MentorPremiumSubscription::query()
+                ->with(['mentor:id,name,email', 'mentor.mentorProfile:id,user_id,is_premium'])
+                ->latest('id')
+                ->limit(50)
+                ->get()
+                ->map(fn (MentorPremiumSubscription $sub) => [
+                    'id' => $sub->id,
+                    'role' => 'mentor',
+                    'role_label' => 'Peer Mentor',
+                    'user_id' => $sub->mentor_id,
+                    'user_name' => $sub->mentor?->name ?? 'Peer Mentor',
+                    'user_email' => $sub->mentor?->email ?? '',
+                    'plan_label' => 'Mentor Premium (30 Hari · 0% Admin)',
+                    'amount_idr' => (int) $sub->amount_idr,
+                    'payment_channel' => 'auto_settlement',
+                    'payment_reference' => $sub->payment_reference,
+                    'status' => $sub->payment_status === 'paid' ? 'active' : $sub->payment_status,
+                    'is_active_now' => $sub->payment_status === 'paid'
+                        && (bool) ($sub->mentor?->mentorProfile?->is_premium ?? false)
+                        && (! $sub->expires_at || $sub->expires_at->isFuture()),
+                    'starts_at' => $sub->starts_at?->toIso8601String(),
+                    'expires_at' => $sub->expires_at?->toIso8601String(),
+                    'created_at' => $sub->created_at?->toIso8601String(),
+                ]);
+            $items = $items->concat($mentorSubs);
+        }
+
+        $sorted = $items->sortByDesc('created_at')->values();
+
+        return response()->json([
+            'status' => 'success',
+            'data' => [
+                'summary' => [
+                    'active_msme_pro' => UmkmProfile::where('is_premium', true)->count(),
+                    'active_mentor_premium' => MentorProfile::where('is_premium', true)->count(),
+                    'total_revenue_idr' => (int) MsmeSubscription::whereIn('status', ['active', 'replaced', 'expired'])->sum('price_idr')
+                        + (int) MentorPremiumSubscription::where('payment_status', 'paid')->sum('amount_idr'),
+                ],
+                'items' => $sorted,
+            ],
+        ]);
+    }
+
+    /**
+     * Kontrol darurat Admin untuk mencabut status Premium UMKM atau Mentor bila pembayaran bermasalah.
+     */
+    public function revokeSubscription(Request $request, string $role, int $id): JsonResponse
+    {
+        abort_unless(in_array($role, ['msme', 'mentor'], true), 404, 'Jenis langganan tidak ditemukan.');
+
+        $data = $request->validate([
+            'reason' => ['required', 'string', 'min:5', 'max:500'],
+        ], [
+            'reason.required' => 'Alasan pencabutan status Premium wajib diisi.',
+            'reason.min' => 'Alasan pencabutan minimal 5 karakter.',
+        ]);
+
+        $reason = trim($data['reason']);
+
+        if ($role === 'msme') {
+            $sub = MsmeSubscription::with('user')->findOrFail($id);
+            DB::transaction(function () use ($sub) {
+                $sub->update(['status' => 'revoked']);
+                UmkmProfile::where('user_id', $sub->user_id)->update([
+                    'is_premium' => false,
+                    'monthly_quota_tc' => 20,
+                ]);
+            }, 3);
+
+            $this->notifications->send(
+                $sub->user_id,
+                'subscription_revoked',
+                'Status Partner Pro Dinonaktifkan Admin',
+                "Langganan Partner Pro (Ref: {$sub->payment_reference}) dinonaktifkan. Alasan: {$reason}",
+                '/msme/upgrade-pro',
+            );
+
+            AdminAuditLog::record(
+                $request,
+                'subscription_revoked',
+                'msme_subscription',
+                $sub->id,
+                ($sub->user?->name ?? "UMKM #{$sub->user_id}")." · Partner Pro #{$sub->id}",
+                "Status Partner Pro dicabut admin. Alasan: {$reason}",
+            );
+
+            return response()->json([
+                'status' => 'success',
+                'message' => 'Status UMKM Partner Pro berhasil dicabut.',
+                'data' => ['id' => $sub->id, 'role' => 'msme', 'status' => 'revoked'],
+            ]);
+        }
+
+        $sub = MentorPremiumSubscription::with('mentor')->findOrFail($id);
+        DB::transaction(function () use ($sub, $request) {
+            $sub->update([
+                'payment_status' => 'failed',
+                'processed_by' => $request->user()->id,
+            ]);
+            MentorProfile::where('user_id', $sub->mentor_id)->update([
+                'is_premium' => false,
+                'premium_expires_at' => null,
+            ]);
+        }, 3);
+
+        $this->notifications->send(
+            $sub->mentor_id,
+            'subscription_revoked',
+            'Status Mentor Premium Dinonaktifkan Admin',
+            "Langganan Mentor Premium (Ref: {$sub->payment_reference}) dinonaktifkan. Alasan: {$reason}",
+            '/mentor/dashboard',
+        );
+
+        AdminAuditLog::record(
+            $request,
+            'subscription_revoked',
+            'mentor_premium_subscription',
+            $sub->id,
+            ($sub->mentor?->name ?? "Mentor #{$sub->mentor_id}")." · Mentor Premium #{$sub->id}",
+            "Status Mentor Premium dicabut admin. Alasan: {$reason}",
+        );
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Status Mentor Premium berhasil dicabut.',
+            'data' => ['id' => $sub->id, 'role' => 'mentor', 'status' => 'failed'],
+        ]);
+    }
+
+    /**
+     * Monitoring pembayaran Top-Up TimeCoin otomatis (Mahasiswa, Mitra UMKM, Peer Mentor).
+     */
+    public function topUps(Request $request): JsonResponse
+    {
+        $role = trim((string) $request->query('role', 'all'));
+
+        $query = WalletTopUp::query()
+            ->with(['user:id,name,email,role_id', 'user.roleRecord:id,name', 'user.umkmProfile:id,user_id,business_name'])
+            ->when($role !== '' && $role !== 'all', function ($q) use ($role) {
+                $q->whereHas('user.roleRecord', fn ($r) => $r->where('name', $role));
+            })
+            ->latest('id');
+
+        $paginated = $query->paginate(min((int) $request->integer('per_page', 20), 50));
+
+        return response()->json([
+            'status' => 'success',
+            'data' => [
+                'summary' => [
+                    'total_top_up_idr' => (int) WalletTopUp::where('status', 'completed')->sum('amount_idr'),
+                    'total_top_up_tc' => (int) WalletTopUp::where('status', 'completed')->sum('amount_tc'),
+                    'transactions_count' => WalletTopUp::where('status', 'completed')->count(),
+                ],
+                'items' => $paginated->getCollection()->map(function (WalletTopUp $topUp) {
+                    $u = $topUp->user;
+                    $roleName = $u?->roleRecord?->name ?? 'student';
+                    $displayName = $roleName === 'msme'
+                        ? ($u?->umkmProfile?->business_name ?: ($u?->name ?? 'Mitra UMKM'))
+                        : ($u?->name ?? 'Pengguna');
+
+                    return [
+                        'id' => $topUp->id,
+                        'user_id' => $topUp->user_id,
+                        'user_name' => $displayName,
+                        'user_email' => $u?->email ?? '',
+                        'role' => $roleName,
+                        'role_label' => match ($roleName) {
+                            'msme' => 'Mitra UMKM',
+                            'mentor' => 'Peer Mentor',
+                            default => 'Mahasiswa',
+                        },
+                        'amount_tc' => (int) $topUp->amount_tc,
+                        'amount_idr' => (int) $topUp->amount_idr,
+                        'payment_channel' => $topUp->payment_channel ?? 'qris_sandbox',
+                        'payment_reference' => $topUp->payment_reference,
+                        'status' => $topUp->status,
+                        'created_at' => $topUp->created_at?->toIso8601String(),
+                    ];
+                })->values(),
+            ],
+            'meta' => [
+                'current_page' => $paginated->currentPage(),
+                'last_page' => $paginated->lastPage(),
+                'total' => $paginated->total(),
             ],
         ]);
     }

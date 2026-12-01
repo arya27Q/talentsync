@@ -18,9 +18,9 @@ class WalletService
     ) {
     }
 
-    public function topUp(User $user, int $amountTc, string $channel): WalletTopUp
+    public function topUp(User $user, int $amountTc, string $channel, ?string $paymentReference = null): WalletTopUp
     {
-        $topUp = DB::transaction(function () use ($user, $amountTc, $channel) {
+        $topUp = DB::transaction(function () use ($user, $amountTc, $channel, $paymentReference) {
             $wallet = TimeCoinWallet::firstOrCreate(['user_id' => $user->id]);
             $lockedWallet = TimeCoinWallet::whereKey($wallet->id)->lockForUpdate()->firstOrFail();
 
@@ -29,7 +29,7 @@ class WalletService
                 'amount_tc' => $amountTc,
                 'amount_idr' => $amountTc * 1000,
                 'payment_channel' => $channel,
-                'payment_reference' => 'TOP-'.strtoupper(Str::random(10)),
+                'payment_reference' => $paymentReference ?: 'TOP-'.strtoupper(Str::random(10)),
                 'status' => 'completed',
             ]);
 
