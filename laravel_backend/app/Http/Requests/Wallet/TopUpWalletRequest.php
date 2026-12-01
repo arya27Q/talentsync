@@ -20,5 +20,15 @@ class TopUpWalletRequest extends FormRequest
             'settlement_status' => ['sometimes', 'nullable', 'string', 'max:30'],
         ];
     }
-}
 
+    public function messages(): array
+    {
+        return [
+            'amount_tc.required' => 'Nominal top-up wajib diisi.',
+            'amount_tc.integer' => 'Nominal top-up harus berupa angka bulat.',
+            'amount_tc.min' => 'Minimal top-up adalah 10 TC (Rp10.000).',
+            'amount_tc.max' => 'Maksimal top-up adalah 100.000 TC per transaksi.',
+            'payment_channel.in' => 'Metode pembayaran tidak dikenali oleh sistem.',
+        ];
+    }
+}

@@ -94,18 +94,6 @@ class AdminApi {
     await _client.patch('/wallet/cash-outs/$id', body: {'status': status});
   }
 
-  Future<List<Map<String, dynamic>>> pendingMentorPremium() async {
-    final res = await _client.get('/admin/mentor-premium-subscriptions/pending');
-    return _extractPaginatedOrList(res['data']);
-  }
-
-  Future<void> resolveMentorPremium(int id, String paymentStatus) async {
-    await _client.patch(
-      '/admin/mentor-premium-subscriptions/$id',
-      body: {'payment_status': paymentStatus},
-    );
-  }
-
   Future<Map<String, dynamic>> subscriptions({String role = 'all'}) async {
     final res = await _client.get(
       '/admin/subscriptions',

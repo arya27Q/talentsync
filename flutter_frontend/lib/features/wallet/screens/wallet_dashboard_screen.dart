@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_frontend/core/constants/app_colors.dart';
 import 'package:flutter_frontend/core/network/api_exception.dart';
 import 'package:flutter_frontend/core/routes/app_routes.dart';
+import 'package:flutter_frontend/core/widgets/app_status_dialog.dart';
 import 'package:flutter_frontend/features/wallet/data/wallet_api.dart';
 
 class WalletDashboardScreen extends StatefulWidget {
@@ -56,9 +57,17 @@ class _WalletDashboardScreenState extends State<WalletDashboardScreen> {
     }
   }
 
+  static const _topUpChannels = [
+    (id: 'qris_sandbox', label: 'QRIS Instan', icon: Icons.qr_code_2_rounded),
+    (id: 'va_bca', label: 'VA BCA', icon: Icons.account_balance_rounded),
+    (id: 'va_mandiri', label: 'VA Mandiri', icon: Icons.account_balance_rounded),
+    (id: 'gopay', label: 'GoPay', icon: Icons.account_balance_wallet_rounded),
+  ];
+
   void _showTopUpModal() {
     final customController = TextEditingController();
     int selectedAmount = 100;
+    String selectedChannel = 'qris_sandbox';
 
     showModalBottomSheet(
       context: context,
@@ -73,146 +82,230 @@ class _WalletDashboardScreenState extends State<WalletDashboardScreen> {
               color: Colors.white,
               borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Container(
-                    width: 44,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: AppColors.borderSlate,
-                      borderRadius: BorderRadius.circular(2),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 44,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: AppColors.borderSlate,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 18),
-                const Text(
-                  'Isi Ulang TimeCoin (Top-Up)',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.darkSlate,
+                  const SizedBox(height: 18),
+                  const Text(
+                    'Isi Ulang TimeCoin (Top-Up)',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.darkSlate,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 6),
-                const Text(
-                  'Kurs resmi: 1 TC = Rp1.000. Pilih nominal paket atau masukkan jumlah kustom.',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: AppColors.secondarySlate,
+                  const SizedBox(height: 6),
+                  const Text(
+                    'Kurs resmi: 1 TC = Rp1.000. Saldo langsung bertambah otomatis setelah pembayaran terverifikasi.',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: AppColors.secondarySlate,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 16),
-                Row(
-                  children: [50, 100, 200].map((amount) {
-                    final active =
-                        customController.text.isEmpty &&
-                        selectedAmount == amount;
-                    return Expanded(
-                      child: Padding(
-                        padding: EdgeInsets.only(right: amount == 200 ? 0 : 8),
-                        child: InkWell(
-                          onTap: () {
-                            setModalState(() {
-                              selectedAmount = amount;
-                              customController.clear();
-                            });
-                          },
-                          borderRadius: BorderRadius.circular(14),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                            decoration: BoxDecoration(
-                              color: active
-                                  ? AppColors.primaryNavy
-                                  : AppColors.canvasWhite,
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [50, 100, 200].map((amount) {
+                      final active =
+                          customController.text.isEmpty &&
+                          selectedAmount == amount;
+                      return Expanded(
+                        child: Padding(
+                          padding: EdgeInsets.only(right: amount == 200 ? 0 : 8),
+                          child: InkWell(
+                            onTap: () {
+                              setModalState(() {
+                                selectedAmount = amount;
+                                customController.clear();
+                              });
+                            },
+                            borderRadius: BorderRadius.circular(14),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              decoration: BoxDecoration(
                                 color: active
                                     ? AppColors.primaryNavy
-                                    : AppColors.borderSlate,
+                                    : AppColors.canvasWhite,
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: active
+                                      ? AppColors.primaryNavy
+                                      : AppColors.borderSlate,
+                                ),
                               ),
-                            ),
-                            child: Column(
-                              children: [
-                                Text(
-                                  '$amount TC',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    color: active
-                                        ? Colors.white
-                                        : AppColors.darkSlate,
+                              child: Column(
+                                children: [
+                                  Text(
+                                    '$amount TC',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      color: active
+                                          ? Colors.white
+                                          : AppColors.darkSlate,
+                                    ),
                                   ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  'Rp${_formatIdr(amount * 1000)}',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: active
-                                        ? const Color(0xFFDBEAFE)
-                                        : AppColors.secondarySlate,
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    'Rp${_formatIdr(amount * 1000)}',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: active
+                                          ? const Color(0xFFDBEAFE)
+                                          : AppColors.secondarySlate,
+                                    ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
                           ),
                         ),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 14),
+                  TextField(
+                    controller: customController,
+                    keyboardType: TextInputType.number,
+                    onChanged: (_) => setModalState(() {}),
+                    decoration: InputDecoration(
+                      labelText: 'Atau masukkan nominal TC kustom',
+                      hintText: 'Minimal 10 TC',
+                      filled: true,
+                      fillColor: AppColors.canvasWhite,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
                       ),
-                    );
-                  }).toList(),
-                ),
-                const SizedBox(height: 14),
-                TextField(
-                  controller: customController,
-                  keyboardType: TextInputType.number,
-                  onChanged: (_) => setModalState(() {}),
-                  decoration: InputDecoration(
-                    labelText: 'Atau masukkan nominal TC kustom',
-                    hintText: 'Minimal 10 TC',
-                    filled: true,
-                    fillColor: AppColors.canvasWhite,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
                     ),
                   ),
-                ),
-                const SizedBox(height: 18),
-                SizedBox(
-                  width: double.infinity,
-                  height: 48,
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primaryNavy,
-                      foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
+                  const SizedBox(height: 14),
+                  const Text(
+                    'Metode Pembayaran',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.darkSlate,
                     ),
-                    onPressed: _isActionBusy
-                        ? null
-                        : () async {
-                            final parsed =
-                                int.tryParse(customController.text.trim()) ??
-                                selectedAmount;
-                            if (parsed < 10) {
-                              _showSnack(
-                                'Minimal top-up adalah 10 TC.',
-                                isError: true,
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: _topUpChannels.map((ch) {
+                      final active = selectedChannel == ch.id;
+                      return InkWell(
+                        onTap: () => setModalState(() => selectedChannel = ch.id),
+                        borderRadius: BorderRadius.circular(12),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 9,
+                          ),
+                          decoration: BoxDecoration(
+                            color: active
+                                ? const Color(0xFFEFF6FF)
+                                : AppColors.canvasWhite,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: active
+                                  ? AppColors.primaryNavy
+                                  : AppColors.borderSlate,
+                              width: active ? 1.5 : 1,
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                ch.icon,
+                                size: 16,
+                                color: active
+                                    ? AppColors.primaryNavy
+                                    : AppColors.secondarySlate,
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                ch.label,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: active
+                                      ? AppColors.primaryNavy
+                                      : AppColors.darkSlate,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 18),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 48,
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primaryNavy,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      onPressed: _isActionBusy
+                          ? null
+                          : () async {
+                              final rawText = customController.text.trim();
+                              final parsed = rawText.isEmpty
+                                  ? selectedAmount
+                                  : (int.tryParse(rawText) ?? 0);
+                              if (parsed < 10) {
+                                await AppStatusDialog.showError(
+                                  ctx,
+                                  title: 'Pembayaran Gagal',
+                                  message:
+                                      'Minimal top-up adalah 10 TC (Rp10.000).',
+                                );
+                                return;
+                              }
+                              if (parsed > 100000) {
+                                await AppStatusDialog.showError(
+                                  ctx,
+                                  title: 'Pembayaran Gagal',
+                                  message:
+                                      'Maksimal top-up adalah 100.000 TC per transaksi.',
+                                );
+                                return;
+                              }
+                              final pickedChannel = _topUpChannels.firstWhere(
+                                (c) => c.id == selectedChannel,
+                                orElse: () => _topUpChannels.first,
                               );
-                              return;
-                            }
-                            Navigator.pop(ctx);
-                            await _performTopUp(parsed);
-                          },
-                    child: const Text(
-                      'Proses Top-Up Sekarang',
-                      style: TextStyle(fontWeight: FontWeight.bold),
+                              Navigator.pop(ctx);
+                              await _performTopUp(
+                                parsed,
+                                channel: pickedChannel.id,
+                                channelLabel: pickedChannel.label,
+                              );
+                            },
+                      child: const Text(
+                        'Bayar & Proses Top-Up',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -220,17 +313,42 @@ class _WalletDashboardScreenState extends State<WalletDashboardScreen> {
     ).whenComplete(customController.dispose);
   }
 
-  Future<void> _performTopUp(int amountTc) async {
+  Future<void> _performTopUp(
+    int amountTc, {
+    String channel = 'qris_sandbox',
+    String channelLabel = 'QRIS Instan',
+  }) async {
     setState(() => _isActionBusy = true);
     try {
-      await _api.topUp(amountTc: amountTc);
-      if (!mounted) return;
-      _showSnack('Top-Up $amountTc TC berhasil ditambahkan.');
+      final result = await _api.topUp(amountTc: amountTc, channel: channel);
+      final reference = (result['payment_reference'] as String?) ?? '';
+      final amountIdr =
+          (result['amount_idr'] as num?)?.toInt() ?? (amountTc * 1000);
       await _load();
+      if (!mounted) return;
+      await AppStatusDialog.showSuccess(
+        context,
+        title: 'Pembayaran Berhasil',
+        message:
+            'Top-Up $amountTc TC (Rp${_formatIdr(amountIdr)}) via $channelLabel telah terverifikasi otomatis${reference.isNotEmpty ? ' · Ref: $reference' : ''}. Saldo TimeCoin langsung bertambah.',
+      );
     } on ApiException catch (e) {
-      _showSnack(e.message, isError: true);
+      if (!mounted) return;
+      await AppStatusDialog.showError(
+        context,
+        title: 'Pembayaran Gagal',
+        message: e.message,
+        buttonText: 'Coba Lagi',
+      );
     } catch (_) {
-      _showSnack('Gagal memproses top-up.', isError: true);
+      if (!mounted) return;
+      await AppStatusDialog.showError(
+        context,
+        title: 'Pembayaran Gagal',
+        message:
+            'Koneksi bermasalah saat memverifikasi pembayaran top-up. Dana tidak terpotong, silakan coba lagi.',
+        buttonText: 'Mengerti',
+      );
     } finally {
       if (mounted) setState(() => _isActionBusy = false);
     }
@@ -505,14 +623,19 @@ class _WalletDashboardScreenState extends State<WalletDashboardScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text(
-                          'Mutasi Terbaru',
-                          style: TextStyle(
-                            fontSize: 16.5,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.darkSlate,
+                        const Expanded(
+                          child: Text(
+                            'Mutasi Terbaru',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 16.5,
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.darkSlate,
+                            ),
                           ),
                         ),
+                        const SizedBox(width: 8),
                         TextButton(
                           onPressed: () async {
                             await Navigator.pushNamed(
@@ -630,25 +753,34 @@ class _WalletDashboardScreenState extends State<WalletDashboardScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
-                'Saldo Tersedia',
-                style: TextStyle(fontSize: 13, color: Color(0xFFDBEAFE)),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(10),
-                ),
+              const Expanded(
                 child: Text(
-                  'Escrow: $lockedTc TC',
-                  style: const TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.accentAmberGold,
+                  'Saldo Tersedia',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 13, color: Color(0xFFDBEAFE)),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    'Escrow: $lockedTc TC',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.accentAmberGold,
+                    ),
                   ),
                 ),
               ),

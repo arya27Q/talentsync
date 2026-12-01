@@ -63,16 +63,6 @@ class _FakeAdminApi extends AdminApi {
   }
 
   @override
-  Future<List<Map<String, dynamic>>> pendingMentorPremium() async => [
-    {
-      'id': 4,
-      'amount_idr': 50000,
-      'payment_status': 'pending',
-      'mentor': {'name': 'Nadia Kusuma', 'email': 'nadia@talentsync.id'},
-    },
-  ];
-
-  @override
   Future<Map<String, dynamic>> subscriptions({String role = 'all'}) async => {
     'summary': {
       'active_msme_pro': 1,

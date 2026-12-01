@@ -1,7 +1,6 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\Api\Admin\AdminMentorPremiumController;
 use App\Http\Controllers\Api\Admin\AdminPortalController;
 use App\Http\Controllers\Api\Mentor\MentorCatalogController;
 use App\Http\Controllers\Api\Mentor\MentorDashboardController;
@@ -185,8 +184,6 @@ Route::middleware(['auth:sanctum', 'role:admin'])->prefix('admin')->group(functi
     Route::get('/security/anomalies', [AdminPortalController::class, 'securityAnomalies']);
     Route::post('/security/confirm-password', [AdminPortalController::class, 'confirmPassword'])->middleware('throttle:10,1');
     Route::post('/announcements/broadcast', [AdminPortalController::class, 'broadcastAnnouncement']);
-    Route::get('/mentor-premium-subscriptions/pending', [AdminMentorPremiumController::class, 'pending']);
-    Route::patch('/mentor-premium-subscriptions/{subscription}', [AdminMentorPremiumController::class, 'resolve']);
     Route::get('/subscriptions', [AdminPortalController::class, 'subscriptions']);
     Route::patch('/subscriptions/{role}/{id}/revoke', [AdminPortalController::class, 'revokeSubscription'])->middleware('throttle:15,1');
     Route::get('/top-ups', [AdminPortalController::class, 'topUps']);

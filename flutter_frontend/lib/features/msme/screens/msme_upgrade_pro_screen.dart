@@ -87,26 +87,31 @@ class _MsmeUpgradeProScreenState extends State<MsmeUpgradeProScreen> {
         paymentChannel: channel,
       );
       final data = response['data'] as Map<String, dynamic>? ?? const {};
-      await ApiClient.instance.updateSessionUser({
-        'is_premium': true,
-        'monthly_quota_tc': (data['monthly_quota_tc'] as num?)?.toInt() ?? 500,
-      });
+      try {
+        await ApiClient.instance.updateSessionUser({
+          'is_premium': true,
+          'monthly_quota_tc': (data['monthly_quota_tc'] as num?)?.toInt() ?? 500,
+        });
+      } catch (_) {
+        // Best-effort local cache sync; never override verified payment result.
+      }
+
+      final activeSub = data['active_subscription'] as Map<String, dynamic>?;
+      final reference = (activeSub?['payment_reference'] as String?) ?? '';
 
       if (!mounted) return;
       setState(() {
         _isPremium = true;
         _didUpgrade = true;
-        _activeSubscription =
-            data['active_subscription'] as Map<String, dynamic>?;
+        _activeSubscription = activeSub;
         _isSubmitting = false;
       });
 
       await AppStatusDialog.showSuccess(
         context,
-        title: 'Partner Pro Aktif!',
+        title: 'Pembayaran Berhasil',
         message:
-            (response['message'] as String?) ??
-            'Akun tokomu kini aktif sebagai Partner Pro. Nikmati 10 slot proyek & 0% biaya admin top-up.',
+            'Paket Partner Pro $planLabel (${formatRupiah(priceIdr)}) telah terverifikasi otomatis${reference.isNotEmpty ? ' · Ref: $reference' : ''}. Nikmati 10 slot proyek & 0% biaya admin top-up.',
       );
       if (!mounted) return;
       Navigator.pop(context, true);
@@ -115,16 +120,19 @@ class _MsmeUpgradeProScreenState extends State<MsmeUpgradeProScreen> {
       setState(() => _isSubmitting = false);
       await AppStatusDialog.showError(
         context,
-        title: 'Upgrade Gagal',
+        title: 'Pembayaran Gagal',
         message: err.message,
+        buttonText: 'Coba Lagi',
       );
     } catch (_) {
       if (!mounted) return;
       setState(() => _isSubmitting = false);
       await AppStatusDialog.showError(
         context,
-        title: 'Koneksi Bermasalah',
-        message: 'Tidak dapat memproses langganan saat ini. Coba lagi.',
+        title: 'Pembayaran Gagal',
+        message:
+            'Koneksi bermasalah saat memverifikasi langganan. Dana tidak terpotong, silakan coba lagi.',
+        buttonText: 'Mengerti',
       );
     }
   }

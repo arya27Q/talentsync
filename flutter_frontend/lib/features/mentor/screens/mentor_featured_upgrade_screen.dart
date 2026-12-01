@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_frontend/core/constants/app_colors.dart';
 import 'package:flutter_frontend/core/network/api_exception.dart';
+import 'package:flutter_frontend/core/widgets/app_status_dialog.dart';
 import 'package:flutter_frontend/features/mentor/data/mentor_api.dart';
 import 'package:flutter_frontend/features/mentor/widgets/mentor_ui.dart';
 
@@ -16,10 +17,12 @@ class MentorFeaturedUpgradeScreen extends StatefulWidget {
     super.key,
     this.balanceTc = 420,
     this.onSelectTab,
+    this.mentorApi,
   });
 
   final int balanceTc;
   final ValueChanged<int>? onSelectTab;
+  final MentorApi? mentorApi;
 
   @override
   State<MentorFeaturedUpgradeScreen> createState() =>
@@ -28,47 +31,209 @@ class MentorFeaturedUpgradeScreen extends StatefulWidget {
 
 class _MentorFeaturedUpgradeScreenState
     extends State<MentorFeaturedUpgradeScreen> {
+  static const _channels = [
+    (id: 'qris_sandbox', label: 'QRIS Instan', icon: Icons.qr_code_2_rounded),
+    (id: 'va_bca', label: 'Virtual Account BCA', icon: Icons.account_balance_rounded),
+    (id: 'va_mandiri', label: 'Virtual Account Mandiri', icon: Icons.account_balance_rounded),
+    (id: 'gopay', label: 'GoPay', icon: Icons.account_balance_wallet_rounded),
+  ];
+
+  late final MentorApi _mentorApi = widget.mentorApi ?? MentorApi.instance;
   bool _submitting = false;
 
   int get _estimatedSaving => (widget.balanceTc * 1000 * .10).round();
 
+  Future<({String id, String label})?> _pickPaymentChannel() async {
+    String selected = 'qris_sandbox';
+    return showModalBottomSheet<({String id, String label})>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppColors.borderSlate,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                const Text(
+                  'Konfirmasi Langganan Mentor Premium',
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.darkSlate,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Paket Bulanan (30 Hari) · Total Rp50.000',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.primaryNavy,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                const Text(
+                  'Pilih Metode Pembayaran',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.darkSlate,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                ..._channels.map((ch) {
+                  final isPicked = selected == ch.id;
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: InkWell(
+                      onTap: () => setModalState(() => selected = ch.id),
+                      borderRadius: BorderRadius.circular(14),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isPicked
+                              ? const Color(0xFFEFF6FF)
+                              : AppColors.canvasWhite,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: isPicked
+                                ? AppColors.primaryNavy
+                                : AppColors.borderSlate,
+                            width: isPicked ? 1.5 : 1,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              ch.icon,
+                              size: 20,
+                              color: isPicked
+                                  ? AppColors.primaryNavy
+                                  : AppColors.secondarySlate,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                ch.label,
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: isPicked
+                                      ? AppColors.primaryNavy
+                                      : AppColors.darkSlate,
+                                ),
+                              ),
+                            ),
+                            Icon(
+                              isPicked
+                                  ? Icons.radio_button_checked_rounded
+                                  : Icons.radio_button_off_rounded,
+                              size: 20,
+                              color: isPicked
+                                  ? AppColors.primaryNavy
+                                  : AppColors.secondarySlate,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                }),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  height: 50,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primaryNavy,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    onPressed: () {
+                      final picked = _channels.firstWhere(
+                        (c) => c.id == selected,
+                        orElse: () => _channels.first,
+                      );
+                      Navigator.pop(ctx, (id: picked.id, label: picked.label));
+                    },
+                    child: const Text(
+                      'Bayar Rp50.000 & Aktifkan Otomatis',
+                      style: TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _requestPremium() async {
     if (_submitting) return;
+    final pickedChannel = await _pickPaymentChannel();
+    if (pickedChannel == null || !mounted) return;
+
     setState(() => _submitting = true);
     try {
-      final result = await MentorApi.instance.requestPremium();
+      final result = await _mentorApi.requestPremium(
+        paymentChannel: pickedChannel.id,
+      );
       if (!mounted) return;
-      final isAutoActive =
-          result['is_premium'] == true || result['payment_status'] == 'paid';
-      await showDialog<void>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: Text(
-            isAutoActive
-                ? 'Mentor Premium Aktif!'
-                : 'Pengajuan Premium terkirim',
-          ),
-          content: Text(
-            isAutoActive
-                ? 'Pembayaran ${_rupiah((result['amount_idr'] as num?)?.toInt() ?? 50000)} (Ref: ${result['payment_reference']}) telah terverifikasi otomatis oleh sistem. Potongan pencairan Anda kini 0% selama 30 hari.'
-                : 'Referensi ${result['payment_reference']}. Aktivasi dilakukan otomatis begitu pembayaran Rp${result['amount_idr']} terkonfirmasi masuk.',
-          ),
-          actions: [
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Mengerti'),
-            ),
-          ],
-        ),
+      setState(() => _submitting = false);
+      final amountIdr = (result['amount_idr'] as num?)?.toInt() ?? 50000;
+      final reference = (result['payment_reference'] as String?) ?? '';
+      await AppStatusDialog.showSuccess(
+        context,
+        title: 'Pembayaran Berhasil',
+        message:
+            'Paket Mentor Premium ${_rupiah(amountIdr)} via ${pickedChannel.label} telah terverifikasi otomatis${reference.isNotEmpty ? ' · Ref: $reference' : ''}. Potongan pencairan Anda kini 0% selama 30 hari.',
       );
       if (mounted) Navigator.pop(context, true);
     } on ApiException catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(error.message)));
-      }
+      if (!mounted) return;
+      setState(() => _submitting = false);
+      await AppStatusDialog.showError(
+        context,
+        title: 'Pembayaran Gagal',
+        message: error.message,
+        buttonText: 'Coba Lagi',
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _submitting = false);
+      await AppStatusDialog.showError(
+        context,
+        title: 'Pembayaran Gagal',
+        message:
+            'Koneksi bermasalah saat memverifikasi pembayaran. Dana tidak terpotong, silakan coba lagi.',
+        buttonText: 'Mengerti',
+      );
     } finally {
-      if (mounted) setState(() => _submitting = false);
+      if (mounted && _submitting) setState(() => _submitting = false);
     }
   }
 
@@ -411,7 +576,7 @@ class _MentorFeaturedUpgradeScreenState
                       ),
                       const SizedBox(height: 12),
                       const Text(
-                        'Premium aktif setelah pembayaran dikonfirmasi admin.',
+                        'Premium aktif otomatis setelah pembayaran terverifikasi sistem.',
                         style: TextStyle(
                           color: AppColors.primaryNavy,
                           fontWeight: FontWeight.w700,
@@ -439,7 +604,7 @@ class _MentorFeaturedUpgradeScreenState
                               color: Colors.white,
                             ),
                           )
-                        : const Text('Ajukan Premium · Rp50.000 / bulan'),
+                        : const Text('Aktifkan Premium · Rp50.000 / bulan'),
                   ),
                 ),
               ],

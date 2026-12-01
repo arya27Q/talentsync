@@ -132,14 +132,19 @@ class _MsmeTopUpSheetBodyState extends State<_MsmeTopUpSheetBody> {
       final newBalance = (data['balance_tc'] as num?)?.toInt();
       final reference = (data['payment_reference'] as String?) ?? '';
       if (newBalance != null) {
-        await ApiClient.instance.updateSessionUser({'balance_tc': newBalance});
+        try {
+          await ApiClient.instance.updateSessionUser({'balance_tc': newBalance});
+        } catch (_) {
+          // Best-effort local cache sync; never override verified payment result.
+        }
       }
       if (!mounted) return;
+      setState(() => _isSubmitting = false);
       await AppStatusDialog.showSuccess(
         context,
-        title: 'Top-Up $_amountTc TC Berhasil',
+        title: 'Pembayaran Berhasil',
         message:
-            'Total bayar ${formatRupiah(_totalPayableIdr)} telah terkonfirmasi${reference.isNotEmpty ? ' (Ref: $reference)' : ''}. Saldo usaha siap dipakai mendanai proyek.',
+            'Top-Up $_amountTc TC (Total bayar ${formatRupiah(_totalPayableIdr)}) telah terkonfirmasi otomatis${reference.isNotEmpty ? ' · Ref: $reference' : ''}. Saldo usaha siap dipakai mendanai proyek.',
       );
       if (!mounted) return;
       Navigator.pop(context, true);
@@ -148,16 +153,19 @@ class _MsmeTopUpSheetBodyState extends State<_MsmeTopUpSheetBody> {
       setState(() => _isSubmitting = false);
       await AppStatusDialog.showError(
         context,
-        title: 'Top-Up Gagal',
+        title: 'Pembayaran Gagal',
         message: err.message,
+        buttonText: 'Coba Lagi',
       );
     } catch (_) {
       if (!mounted) return;
       setState(() => _isSubmitting = false);
       await AppStatusDialog.showError(
         context,
-        title: 'Koneksi Bermasalah',
-        message: 'Tidak dapat memproses top-up saat ini. Coba lagi sebentar.',
+        title: 'Pembayaran Gagal',
+        message:
+            'Koneksi bermasalah saat memverifikasi top-up. Dana tidak terpotong, silakan coba lagi.',
+        buttonText: 'Mengerti',
       );
     }
   }
