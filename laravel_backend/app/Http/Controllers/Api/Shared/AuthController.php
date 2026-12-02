@@ -12,20 +12,22 @@ use App\Models\StudentProfile;
 use App\Models\TimeCoinWallet;
 use App\Models\UmkmProfile;
 use App\Models\User;
+use App\Services\MediaStorageService;
 use App\Services\StudentAccountService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\File;
 use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
 {
-    public function __construct(private readonly StudentAccountService $studentAccountService)
-    {
+    public function __construct(
+        private readonly StudentAccountService $studentAccountService,
+        private readonly MediaStorageService $mediaStorage,
+    ) {
     }
 
     public function register(RegisterRequest $request): JsonResponse
@@ -35,20 +37,20 @@ class AuthController extends Controller
         $avatarPath = null;
         $logoPath = null;
 
-        /** @var \Illuminate\Filesystem\FilesystemAdapter $publicDisk */
-        $publicDisk = Storage::disk('public');
-
         if ($request->hasFile('ktm_file')) {
-            $ktmPath = $request->file('ktm_file')->store('student-ktms', 'public');
-            $data['ktm_document_url'] = $publicDisk->url($ktmPath);
+            $uploaded = $this->mediaStorage->upload($request->file('ktm_file'), 'student-ktms');
+            $ktmPath = $uploaded['path'];
+            $data['ktm_document_url'] = $uploaded['url'];
         }
         if ($request->hasFile('avatar_file')) {
-            $avatarPath = $request->file('avatar_file')->store('student-avatars', 'public');
-            $data['avatar_url'] = $publicDisk->url($avatarPath);
+            $uploaded = $this->mediaStorage->upload($request->file('avatar_file'), 'student-avatars');
+            $avatarPath = $uploaded['path'];
+            $data['avatar_url'] = $uploaded['url'];
         }
         if ($request->hasFile('logo_file')) {
-            $logoPath = $request->file('logo_file')->store('umkm-logos', 'public');
-            $data['logo_url'] = $publicDisk->url($logoPath);
+            $uploaded = $this->mediaStorage->upload($request->file('logo_file'), 'umkm-logos');
+            $logoPath = $uploaded['path'];
+            $data['logo_url'] = $uploaded['url'];
         }
 
         try {
@@ -98,15 +100,9 @@ class AuthController extends Controller
                 ])];
             });
         } catch (\Throwable $exception) {
-            if ($ktmPath !== null) {
-                Storage::disk('public')->delete($ktmPath);
-            }
-            if ($avatarPath !== null) {
-                Storage::disk('public')->delete($avatarPath);
-            }
-            if ($logoPath !== null) {
-                Storage::disk('public')->delete($logoPath);
-            }
+            $this->mediaStorage->delete($ktmPath);
+            $this->mediaStorage->delete($avatarPath);
+            $this->mediaStorage->delete($logoPath);
             throw $exception;
         }
 
@@ -145,16 +141,16 @@ class AuthController extends Controller
             'avatar_file.max' => 'Ukuran foto profil maksimal 3 MB.',
         ]);
 
-        $cvPath = $request->file('cv_file')->store('mentor-cvs', 'public');
-        /** @var \Illuminate\Filesystem\FilesystemAdapter $publicDisk */
-        $publicDisk = Storage::disk('public');
-        $cvUrl = $publicDisk->url($cvPath);
+        $cvUploaded = $this->mediaStorage->upload($request->file('cv_file'), 'mentor-cvs');
+        $cvPath = $cvUploaded['path'];
+        $cvUrl = $cvUploaded['url'];
 
         $avatarPath = null;
         $avatarUrl = $data['avatar_url'] ?? null;
         if ($request->hasFile('avatar_file')) {
-            $avatarPath = $request->file('avatar_file')->store('mentor-avatars', 'public');
-            $avatarUrl = $publicDisk->url($avatarPath);
+            $avatarUploaded = $this->mediaStorage->upload($request->file('avatar_file'), 'mentor-avatars');
+            $avatarPath = $avatarUploaded['path'];
+            $avatarUrl = $avatarUploaded['url'];
         }
 
         try {
@@ -187,10 +183,8 @@ class AuthController extends Controller
                 return [$user, $profile, $wallet];
             });
         } catch (\Throwable $exception) {
-            Storage::disk('public')->delete($cvPath);
-            if ($avatarPath) {
-                Storage::disk('public')->delete($avatarPath);
-            }
+            $this->mediaStorage->delete($cvPath);
+            $this->mediaStorage->delete($avatarPath);
             throw $exception;
         }
         [$user, $profile, $wallet] = $result;

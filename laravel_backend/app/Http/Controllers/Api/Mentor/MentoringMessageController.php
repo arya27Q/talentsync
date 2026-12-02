@@ -4,13 +4,16 @@ namespace App\Http\Controllers\Api\Mentor;
 
 use App\Http\Controllers\Controller;
 use App\Models\MentoringEnrollment;
+use App\Services\MediaStorageService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rules\File;
 
 class MentoringMessageController extends Controller
 {
+    public function __construct(private readonly MediaStorageService $mediaStorage)
+    {
+    }
     public function index(Request $request, MentoringEnrollment $enrollment): JsonResponse
     {
         $this->authorizeParticipant($request, $enrollment);
@@ -34,8 +37,9 @@ class MentoringMessageController extends Controller
         $attachmentUrl = $data['attachment_url'] ?? null;
         $storedPath = null;
         if ($request->hasFile('attachment_file')) {
-            $storedPath = $request->file('attachment_file')->store('mentoring-chat', 'public');
-            $attachmentUrl = Storage::disk('public')->url($storedPath);
+            $uploaded = $this->mediaStorage->upload($request->file('attachment_file'), 'mentoring-chat');
+            $storedPath = $uploaded['path'];
+            $attachmentUrl = $uploaded['url'];
         }
 
         try {
@@ -45,9 +49,7 @@ class MentoringMessageController extends Controller
                 'sender_id' => $request->user()->id,
             ])->load('sender:id,name');
         } catch (\Throwable $e) {
-            if ($storedPath !== null) {
-                Storage::disk('public')->delete($storedPath);
-            }
+            $this->mediaStorage->delete($storedPath);
             throw $e;
         }
 

@@ -13,13 +13,13 @@ use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 
 class ProjectWorkflowService
 {
     public function __construct(
         private readonly StudentEligibilityService $eligibility,
         private readonly NotificationDispatcher $notifications,
+        private readonly MediaStorageService $mediaStorage,
     ) {
     }
 
@@ -56,8 +56,9 @@ class ProjectWorkflowService
         $cvUrl = $cvUrlInput !== '' ? $cvUrlInput : null;
         $cvFileName = null;
         if ($cvFile !== null) {
-            $storedCvPath = $cvFile->store('application-cvs', 'public');
-            $cvUrl = Storage::disk('public')->url($storedCvPath);
+            $uploaded = $this->mediaStorage->upload($cvFile, 'application-cvs');
+            $storedCvPath = $uploaded['path'];
+            $cvUrl = $uploaded['url'];
             $cvFileName = $cvFile->getClientOriginalName();
         }
 
@@ -132,17 +133,13 @@ class ProjectWorkflowService
                 ]);
             }, 3);
         } catch (QueryException $exception) {
-            if ($storedCvPath !== null) {
-                Storage::disk('public')->delete($storedCvPath);
-            }
+            $this->mediaStorage->delete($storedCvPath);
             if (ProjectApplication::where('project_id', $project->id)->where('student_id', $student->id)->exists()) {
                 abort(409, 'Anda sudah mengajukan lamaran untuk proyek ini.');
             }
             throw $exception;
         } catch (\Throwable $e) {
-            if ($storedCvPath !== null) {
-                Storage::disk('public')->delete($storedCvPath);
-            }
+            $this->mediaStorage->delete($storedCvPath);
             throw $e;
         }
 
@@ -181,10 +178,13 @@ class ProjectWorkflowService
         $this->assertAcceptedStudent($student, $project);
 
         $storedPath = null;
+        $uploadedFileUrl = null;
         $fileName = null;
         $fileSizeLabel = null;
         if ($file) {
-            $storedPath = $file->store('project-deliverables', 'public');
+            $uploaded = $this->mediaStorage->upload($file, 'project-deliverables');
+            $storedPath = $uploaded['path'];
+            $uploadedFileUrl = $uploaded['url'];
             $fileName = $file->getClientOriginalName();
             $bytes = $file->getSize() ?: 0;
             $fileSizeLabel = $bytes >= 1048576
@@ -193,7 +193,7 @@ class ProjectWorkflowService
         }
 
         try {
-            $deliverable = DB::transaction(function () use ($student, $project, $milestone, $data, $storedPath, $fileName, $fileSizeLabel) {
+            $deliverable = DB::transaction(function () use ($student, $project, $milestone, $data, $storedPath, $uploadedFileUrl, $fileName, $fileSizeLabel) {
                 $lockedMilestone = ProjectMilestone::query()->lockForUpdate()->findOrFail($milestone->id);
                 abort_if(
                     in_array($lockedMilestone->status, ['locked', 'approved'], true),
@@ -212,7 +212,7 @@ class ProjectWorkflowService
                     'milestone_id' => $lockedMilestone->id,
                     'student_id' => $student->id,
                     'submission_format' => $data['submission_format'] ?? ($storedPath ? 'file' : 'link'),
-                    'deliverable_url' => $data['deliverable_url'] ?? ($storedPath ? Storage::disk('public')->url($storedPath) : null),
+                    'deliverable_url' => $data['deliverable_url'] ?? $uploadedFileUrl,
                     'file_path' => $storedPath,
                     'file_name' => $fileName,
                     'file_size_label' => $fileSizeLabel,
@@ -231,9 +231,7 @@ class ProjectWorkflowService
                 return $deliverable;
             }, 3);
         } catch (\Throwable $e) {
-            if ($storedPath !== null) {
-                Storage::disk('public')->delete($storedPath);
-            }
+            $this->mediaStorage->delete($storedPath);
             throw $e;
         }
 

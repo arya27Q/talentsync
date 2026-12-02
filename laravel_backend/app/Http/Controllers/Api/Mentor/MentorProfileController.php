@@ -13,14 +13,17 @@ use App\Models\MentoringMessage;
 use App\Models\Review;
 use App\Models\TimeCoinTransaction;
 use App\Models\TimeCoinWallet;
+use App\Services\MediaStorageService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rules\File;
 
 class MentorProfileController extends Controller
 {
+    public function __construct(private readonly MediaStorageService $mediaStorage)
+    {
+    }
     public function show(Request $request): JsonResponse
     {
         $user = $request->user();
@@ -133,27 +136,29 @@ class MentorProfileController extends Controller
         $filesToDeleteAfterSave = [];
 
         if ($request->hasFile('avatar_file')) {
-            $newAvatarPath = $request->file('avatar_file')->store('mentor-avatars', 'public');
-            $data['avatar_url'] = Storage::disk('public')->url($newAvatarPath);
-            if ($oldAvatar = $this->publicDiskPath($profile->avatar_url)) {
-                $filesToDeleteAfterSave[] = $oldAvatar;
+            $uploaded = $this->mediaStorage->upload($request->file('avatar_file'), 'mentor-avatars');
+            $newAvatarPath = $uploaded['path'];
+            $data['avatar_url'] = $uploaded['url'];
+            if (! empty($profile->avatar_url)) {
+                $filesToDeleteAfterSave[] = $profile->avatar_url;
             }
         } elseif ($request->boolean('remove_avatar')) {
             $data['avatar_url'] = null;
-            if ($oldAvatar = $this->publicDiskPath($profile->avatar_url)) {
-                $filesToDeleteAfterSave[] = $oldAvatar;
+            if (! empty($profile->avatar_url)) {
+                $filesToDeleteAfterSave[] = $profile->avatar_url;
             }
         } elseif (array_key_exists('avatar_url', $data)) {
-            if ($data['avatar_url'] !== $profile->avatar_url && ($oldAvatar = $this->publicDiskPath($profile->avatar_url))) {
-                $filesToDeleteAfterSave[] = $oldAvatar;
+            if ($data['avatar_url'] !== $profile->avatar_url && ! empty($profile->avatar_url)) {
+                $filesToDeleteAfterSave[] = $profile->avatar_url;
             }
         }
 
         if ($request->hasFile('cv_file')) {
-            $newCvPath = $request->file('cv_file')->store('mentor-cvs', 'public');
-            $data['verification_document_url'] = Storage::disk('public')->url($newCvPath);
-            if ($oldCv = $this->publicDiskPath($profile->verification_document_url)) {
-                $filesToDeleteAfterSave[] = $oldCv;
+            $uploaded = $this->mediaStorage->upload($request->file('cv_file'), 'mentor-cvs');
+            $newCvPath = $uploaded['path'];
+            $data['verification_document_url'] = $uploaded['url'];
+            if (! empty($profile->verification_document_url)) {
+                $filesToDeleteAfterSave[] = $profile->verification_document_url;
             }
         }
 
@@ -176,17 +181,13 @@ class MentorProfileController extends Controller
                 }
             });
         } catch (\Throwable $exception) {
-            if ($newAvatarPath !== null) {
-                Storage::disk('public')->delete($newAvatarPath);
-            }
-            if ($newCvPath !== null) {
-                Storage::disk('public')->delete($newCvPath);
-            }
+            $this->mediaStorage->delete($newAvatarPath);
+            $this->mediaStorage->delete($newCvPath);
             throw $exception;
         }
 
-        foreach ($filesToDeleteAfterSave as $oldPath) {
-            Storage::disk('public')->delete($oldPath);
+        foreach ($filesToDeleteAfterSave as $oldUrlOrPath) {
+            $this->mediaStorage->delete($oldUrlOrPath);
         }
 
         return response()->json([
@@ -220,8 +221,8 @@ class MentorProfileController extends Controller
 
         $profile = MentorProfile::query()->where('user_id', $user->id)->first();
         $filesToDelete = array_values(array_filter([
-            $this->publicDiskPath($profile?->avatar_url),
-            $this->publicDiskPath($profile?->verification_document_url),
+            $profile?->avatar_url,
+            $profile?->verification_document_url,
         ]));
 
         DB::transaction(function () use ($user, $classIds) {
@@ -281,30 +282,13 @@ class MentorProfileController extends Controller
             $user->delete();
         });
 
-        foreach ($filesToDelete as $path) {
-            Storage::disk('public')->delete($path);
+        foreach ($filesToDelete as $oldUrlOrPath) {
+            $this->mediaStorage->delete($oldUrlOrPath);
         }
 
         return response()->json([
             'status' => 'success',
             'message' => 'Akun mentor berhasil dihapus.',
         ]);
-    }
-
-    private function publicDiskPath(?string $url): ?string
-    {
-        if ($url === null || $url === '') {
-            return null;
-        }
-        $prefix = rtrim(Storage::disk('public')->url(''), '/').'/';
-        if (str_starts_with($url, $prefix)) {
-            return ltrim(substr($url, strlen($prefix)), '/');
-        }
-        $parsedPath = parse_url($url, PHP_URL_PATH);
-        if (is_string($parsedPath) && str_starts_with($parsedPath, '/storage/')) {
-            return ltrim(substr($parsedPath, strlen('/storage/')), '/');
-        }
-
-        return null;
     }
 }

@@ -12,13 +12,13 @@ use App\Models\TimeCoinTransaction;
 use App\Models\TimeCoinWallet;
 use App\Models\UmkmProfile;
 use App\Models\WalletTopUp;
+use App\Services\MediaStorageService;
 use App\Services\NotificationDispatcher;
 use App\Services\PaymentSettlementService;
 use App\Services\TimeCoinLedgerService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\File;
 
@@ -33,6 +33,7 @@ class MsmeFinanceController extends Controller
         private readonly TimeCoinLedgerService $ledger,
         private readonly NotificationDispatcher $notifications,
         private readonly PaymentSettlementService $settlement,
+        private readonly MediaStorageService $mediaStorage,
     ) {
     }
 
@@ -89,10 +90,8 @@ class MsmeFinanceController extends Controller
 
         $designImageUrl = null;
         if ($request->hasFile('design_file')) {
-            $storedPath = $request->file('design_file')->store('voucher-designs', 'public');
-            /** @var \Illuminate\Filesystem\FilesystemAdapter $publicDisk */
-            $publicDisk = Storage::disk('public');
-            $designImageUrl = $publicDisk->url($storedPath);
+            $uploaded = $this->mediaStorage->upload($request->file('design_file'), 'voucher-designs');
+            $designImageUrl = $uploaded['url'];
         }
 
         $tcPerVoucher = max(1, (int) round(((int) $data['value_idr']) / 1000));

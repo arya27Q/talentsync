@@ -10,15 +10,18 @@ use App\Models\ProjectApplication;
 use App\Models\Review;
 use App\Models\TimeCoinWallet;
 use App\Models\UmkmProfile;
+use App\Services\MediaStorageService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\File;
 
 class MsmeProfileController extends Controller
 {
+    public function __construct(private readonly MediaStorageService $mediaStorage)
+    {
+    }
     public function show(Request $request): JsonResponse
     {
         $user = $request->user()->load(['roleRecord', 'roles', 'umkmProfile']);
@@ -96,11 +99,13 @@ class MsmeProfileController extends Controller
 
         $profile = $user->umkmProfile ?: new UmkmProfile(['user_id' => $user->id]);
 
+        $oldLogoUrl = null;
         if ($request->hasFile('logo_file')) {
-            $storedPath = $request->file('logo_file')->store('umkm-logos', 'public');
-            /** @var \Illuminate\Filesystem\FilesystemAdapter $publicDisk */
-            $publicDisk = Storage::disk('public');
-            $data['logo_url'] = $publicDisk->url($storedPath);
+            $uploaded = $this->mediaStorage->upload($request->file('logo_file'), 'umkm-logos');
+            $data['logo_url'] = $uploaded['url'];
+            if (! empty($profile->logo_url)) {
+                $oldLogoUrl = $profile->logo_url;
+            }
         }
 
         $profile->fill([
@@ -114,6 +119,10 @@ class MsmeProfileController extends Controller
             'logo_url' => $data['logo_url'] ?? $profile->logo_url,
         ]);
         $profile->save();
+
+        if ($oldLogoUrl !== null) {
+            $this->mediaStorage->delete($oldLogoUrl);
+        }
 
         return response()->json([
             'status' => 'success',
@@ -154,8 +163,8 @@ class MsmeProfileController extends Controller
 
         $profile = UmkmProfile::where('user_id', $user->id)->first();
         $filesToDelete = array_values(array_filter([
-            $this->publicDiskPath($profile?->logo_url),
-            $this->publicDiskPath($profile?->business_document_url),
+            $profile?->logo_url,
+            $profile?->business_document_url,
         ]));
 
         DB::transaction(function () use ($user, $profile) {
@@ -185,26 +194,13 @@ class MsmeProfileController extends Controller
             ]);
         }, 3);
 
-        foreach ($filesToDelete as $path) {
-            Storage::disk('public')->delete($path);
+        foreach ($filesToDelete as $oldUrlOrPath) {
+            $this->mediaStorage->delete($oldUrlOrPath);
         }
 
         return response()->json([
             'status' => 'success',
             'message' => 'Akun Mitra UMKM berhasil dihapus secara permanen.',
         ]);
-    }
-
-    private function publicDiskPath(?string $url): ?string
-    {
-        if (! $url) {
-            return null;
-        }
-        $path = parse_url($url, PHP_URL_PATH);
-        if (! is_string($path) || ! str_starts_with($path, '/storage/')) {
-            return null;
-        }
-
-        return substr($path, strlen('/storage/'));
     }
 }

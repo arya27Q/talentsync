@@ -17,7 +17,6 @@ use App\Models\TimeCoinWallet;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 class StudentAccountService
@@ -25,6 +24,7 @@ class StudentAccountService
     public function __construct(
         private readonly StudentEligibilityService $eligibilityService,
         private readonly NotificationDispatcher $notifications,
+        private readonly MediaStorageService $mediaStorage,
     ) {
     }
 
@@ -49,29 +49,31 @@ class StudentAccountService
         $filesToDelete = [];
 
         if ($avatarFile) {
-            $newAvatarPath = $avatarFile->store('student-avatars', 'public');
-            $data['avatar_url'] = Storage::disk('public')->url($newAvatarPath);
-            if ($old = $this->publicDiskPath($profile->avatar_url)) {
-                $filesToDelete[] = $old;
+            $uploaded = $this->mediaStorage->upload($avatarFile, 'student-avatars');
+            $newAvatarPath = $uploaded['path'];
+            $data['avatar_url'] = $uploaded['url'];
+            if (! empty($profile->avatar_url)) {
+                $filesToDelete[] = $profile->avatar_url;
             }
         } elseif (! empty($data['remove_avatar'])) {
             $data['avatar_url'] = null;
-            if ($old = $this->publicDiskPath($profile->avatar_url)) {
-                $filesToDelete[] = $old;
+            if (! empty($profile->avatar_url)) {
+                $filesToDelete[] = $profile->avatar_url;
             }
         } elseif (array_key_exists('avatar_url', $data)) {
             $incomingAvatar = $data['avatar_url'];
-            if ($incomingAvatar !== $profile->avatar_url && ($old = $this->publicDiskPath($profile->avatar_url))) {
-                $filesToDelete[] = $old;
+            if ($incomingAvatar !== $profile->avatar_url && ! empty($profile->avatar_url)) {
+                $filesToDelete[] = $profile->avatar_url;
             }
         }
 
         if ($ktmFile) {
-            $newKtmPath = $ktmFile->store('student-ktms', 'public');
-            $data['ktm_document_url'] = Storage::disk('public')->url($newKtmPath);
+            $uploaded = $this->mediaStorage->upload($ktmFile, 'student-ktms');
+            $newKtmPath = $uploaded['path'];
+            $data['ktm_document_url'] = $uploaded['url'];
             $data['ktm_verification_status'] = 'approved';
-            if ($old = $this->publicDiskPath($profile->ktm_document_url)) {
-                $filesToDelete[] = $old;
+            if (! empty($profile->ktm_document_url)) {
+                $filesToDelete[] = $profile->ktm_document_url;
             }
         }
 
@@ -92,17 +94,13 @@ class StudentAccountService
                 }
             }, 3);
         } catch (\Throwable $e) {
-            if ($newAvatarPath !== null) {
-                Storage::disk('public')->delete($newAvatarPath);
-            }
-            if ($newKtmPath !== null) {
-                Storage::disk('public')->delete($newKtmPath);
-            }
+            $this->mediaStorage->delete($newAvatarPath);
+            $this->mediaStorage->delete($newKtmPath);
             throw $e;
         }
 
-        foreach ($filesToDelete as $oldPath) {
-            Storage::disk('public')->delete($oldPath);
+        foreach ($filesToDelete as $oldUrlOrPath) {
+            $this->mediaStorage->delete($oldUrlOrPath);
         }
 
         return $profile->fresh();
@@ -228,8 +226,9 @@ class StudentAccountService
         $certPath = null;
         $certUrl = null;
         if ($externalCertFile) {
-            $certPath = $externalCertFile->store('student-certificates', 'public');
-            $certUrl = Storage::disk('public')->url($certPath);
+            $uploaded = $this->mediaStorage->upload($externalCertFile, 'student-certificates');
+            $certPath = $uploaded['path'];
+            $certUrl = $uploaded['url'];
         }
 
         try {
@@ -278,9 +277,7 @@ class StudentAccountService
                 $student->update(['role_id' => $mentorRole->id]);
             }, 3);
         } catch (\Throwable $e) {
-            if ($certPath !== null) {
-                Storage::disk('public')->delete($certPath);
-            }
+            $this->mediaStorage->delete($certPath);
             throw $e;
         }
 
@@ -329,8 +326,8 @@ class StudentAccountService
 
         $profile = StudentProfile::where('user_id', $student->id)->first();
         $filesToDelete = array_values(array_filter([
-            $this->publicDiskPath($profile?->avatar_url),
-            $this->publicDiskPath($profile?->ktm_document_url),
+            $profile?->avatar_url,
+            $profile?->ktm_document_url,
         ]));
 
         DB::transaction(function () use ($student, $profile) {
@@ -358,21 +355,9 @@ class StudentAccountService
             ]);
         }, 3);
 
-        foreach ($filesToDelete as $path) {
-            Storage::disk('public')->delete($path);
+        foreach ($filesToDelete as $oldUrlOrPath) {
+            $this->mediaStorage->delete($oldUrlOrPath);
         }
-    }
-
-    private function publicDiskPath(?string $url): ?string
-    {
-        if (! $url) {
-            return null;
-        }
-        $path = parse_url($url, PHP_URL_PATH);
-        if (! is_string($path) || ! str_starts_with($path, '/storage/')) {
-            return null;
-        }
-        return substr($path, strlen('/storage/'));
     }
 }
 

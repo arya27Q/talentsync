@@ -8,16 +8,18 @@ use App\Models\Project;
 use App\Models\ProjectApplication;
 use App\Models\ProjectMessage;
 use App\Models\User;
+use App\Services\MediaStorageService;
 use App\Services\NotificationDispatcher;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rules\File;
 
 class WorkspaceMessageController extends Controller
 {
-    public function __construct(private readonly NotificationDispatcher $notifications)
-    {
+    public function __construct(
+        private readonly NotificationDispatcher $notifications,
+        private readonly MediaStorageService $mediaStorage,
+    ) {
     }
 
     public function index(Request $request, Project $project): JsonResponse
@@ -165,8 +167,9 @@ class WorkspaceMessageController extends Controller
         $storedPath = null;
         if ($request->hasFile('attachment_file')) {
             $file = $request->file('attachment_file');
-            $storedPath = $file->store('project-chat', 'public');
-            $attachmentUrl = Storage::disk('public')->url($storedPath);
+            $uploaded = $this->mediaStorage->upload($file, 'project-chat');
+            $storedPath = $uploaded['path'];
+            $attachmentUrl = $uploaded['url'];
             $attachmentName = $file->getClientOriginalName();
         }
 
@@ -181,9 +184,7 @@ class WorkspaceMessageController extends Controller
                 'attachment_name' => $attachmentName,
             ])->load('sender:id,name');
         } catch (\Throwable $e) {
-            if ($storedPath !== null) {
-                Storage::disk('public')->delete($storedPath);
-            }
+            $this->mediaStorage->delete($storedPath);
             throw $e;
         }
 
