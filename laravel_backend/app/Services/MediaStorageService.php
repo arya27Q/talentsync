@@ -203,7 +203,7 @@ class MediaStorageService
 
         $fullFolder = "{$cloud['folder_prefix']}/{$folder}";
         $timestamp = time();
-        $signature = sha1("folder={$fullFolder}&timestamp={$timestamp}{$cloud['api_secret']}");
+        $signature = sha1("asset_folder={$fullFolder}&folder={$fullFolder}&timestamp={$timestamp}{$cloud['api_secret']}");
         $endpoint = "https://api.cloudinary.com/v1_1/{$cloud['cloud_name']}/{$resourceType}/upload";
 
         $contents = file_get_contents($file->getRealPath());
@@ -215,8 +215,9 @@ class MediaStorageService
             ->attach('file', $contents, $filename)
             ->post($endpoint, [
                 'api_key' => $cloud['api_key'],
-                'timestamp' => $timestamp,
+                'asset_folder' => $fullFolder,
                 'folder' => $fullFolder,
+                'timestamp' => $timestamp,
                 'signature' => $signature,
             ]);
 
