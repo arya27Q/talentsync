@@ -52,10 +52,10 @@ class BrandLogo extends StatelessWidget {
         width: resolvedSize,
         height: resolvedSize,
         decoration: BoxDecoration(
-          color: const Color(0xFFA9D9D9),
+          color: Colors.white,
           borderRadius: BorderRadius.circular(borderRadius),
           border: Border.all(
-            color: const Color(0xFF05264A).withValues(alpha: 0.08),
+            color: const Color(0xFF0F172A).withValues(alpha: 0.10),
           ),
           boxShadow: showShadow
               ? [
