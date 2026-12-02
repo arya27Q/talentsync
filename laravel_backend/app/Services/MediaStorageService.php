@@ -13,8 +13,10 @@ use Illuminate\Support\Facades\Storage;
  * When Cloudinary credentials are configured (via CLOUDINARY_URL or
  * CLOUDINARY_CLOUD_NAME + CLOUDINARY_API_KEY + CLOUDINARY_API_SECRET), all
  * images and PDF/ZIP documents are uploaded directly to Cloudinary using
- * signed REST API calls (zero paid packages). Otherwise falls back cleanly
- * to Laravel's `public` disk for local offline dev and automated tests.
+ * signed REST API calls (zero paid packages). Images use direct Cloudinary
+ * CDN URLs, while raw documents (PDF/ZIP) use a signed `/api/media/file`
+ * proxy URL backed by Cloudinary's signed `raw/download` API so PDFs work
+ * reliably even on Free-tier Cloudinary accounts without 401 ACL errors.
  */
 class MediaStorageService
 {
@@ -83,7 +85,8 @@ class MediaStorageService
     }
 
     /**
-     * Best-effort deletion for either a Cloudinary URL or a local public disk path/URL.
+     * Best-effort deletion for either a Cloudinary URL, a signed `/api/media/file`
+     * document URL, or a local public disk path/URL.
      */
     public function delete(?string $urlOrPath): void
     {
@@ -92,6 +95,19 @@ class MediaStorageService
         }
 
         $trimmed = trim($urlOrPath);
+        if (str_contains($trimmed, '/api/media/file')) {
+            $query = parse_url($trimmed, PHP_URL_QUERY);
+            if (is_string($query)) {
+                parse_str($query, $params);
+                $publicId = isset($params['p']) && is_string($params['p']) ? trim($params['p']) : '';
+                if ($publicId !== '') {
+                    $this->destroyCloudinaryAsset('raw', $publicId);
+                }
+            }
+
+            return;
+        }
+
         if (str_contains($trimmed, 'res.cloudinary.com/')) {
             $this->deleteFromCloudinaryUrl($trimmed);
 
@@ -102,6 +118,76 @@ class MediaStorageService
         if ($localPath !== null) {
             Storage::disk('public')->delete($localPath);
         }
+    }
+
+    public function buildSignedDocumentUrl(string $publicId): string
+    {
+        $sig = $this->signDocumentToken($publicId);
+        $base = rtrim((string) config('app.url', ''), '/');
+        $query = http_build_query(['p' => $publicId, 's' => $sig]);
+
+        return ($base !== '' ? $base : '').'/api/media/file?'.$query;
+    }
+
+    public function verifySignedDocumentToken(string $publicId, string $signature): bool
+    {
+        if ($publicId === '' || $signature === '') {
+            return false;
+        }
+
+        return hash_equals($this->signDocumentToken($publicId), $signature);
+    }
+
+    /**
+     * Download a raw document (PDF/ZIP) from Cloudinary via the signed `raw/download` API.
+     *
+     * @return array{body: string, content_type: string}
+     */
+    public function fetchCloudinaryRawDocument(string $publicId): array
+    {
+        $cloud = $this->cloudinaryConfig();
+        abort_if($cloud === null, 503, 'Penyimpanan Cloudinary belum dikonfigurasi.');
+
+        $timestamp = time();
+        $signature = sha1("public_id={$publicId}&timestamp={$timestamp}&type=upload{$cloud['api_secret']}");
+
+        $response = Http::timeout(25)->get(
+            "https://api.cloudinary.com/v1_1/{$cloud['cloud_name']}/raw/download",
+            [
+                'api_key' => $cloud['api_key'],
+                'public_id' => $publicId,
+                'signature' => $signature,
+                'timestamp' => $timestamp,
+                'type' => 'upload',
+            ],
+        );
+
+        abort_unless($response->successful(), $response->status() === 404 ? 404 : 502, 'Dokumen tidak ditemukan di penyimpanan.');
+
+        $contentType = $response->header('Content-Type') ?: $this->guessContentType($publicId);
+
+        return [
+            'body' => $response->body(),
+            'content_type' => $contentType,
+        ];
+    }
+
+    private function signDocumentToken(string $publicId): string
+    {
+        $key = (string) config('app.key', 'talentsync-media');
+
+        return hash_hmac('sha256', $publicId, $key);
+    }
+
+    private function guessContentType(string $publicId): string
+    {
+        $ext = mb_strtolower(pathinfo($publicId, PATHINFO_EXTENSION));
+
+        return match ($ext) {
+            'pdf' => 'application/pdf',
+            'zip' => 'application/zip',
+            default => 'application/octet-stream',
+        };
     }
 
     /**
@@ -145,7 +231,17 @@ class MediaStorageService
         }
 
         $secureUrl = (string) ($response->json('secure_url') ?? '');
+        $publicId = (string) ($response->json('public_id') ?? '');
         abort_if($secureUrl === '', 502, 'Cloudinary tidak mengembalikan tautan berkas yang valid.');
+
+        if ($resourceType === 'raw' && $publicId !== '') {
+            $proxyUrl = $this->buildSignedDocumentUrl($publicId);
+
+            return [
+                'url' => $proxyUrl,
+                'path' => $proxyUrl,
+            ];
+        }
 
         return [
             'url' => $secureUrl,
@@ -177,6 +273,16 @@ class MediaStorageService
         // and WITH extension for raw documents (PDF/ZIP).
         if ($resourceType !== 'raw') {
             $publicId = preg_replace('/\.[^.\/]+$/', '', $publicId) ?? $publicId;
+        }
+
+        $this->destroyCloudinaryAsset($resourceType, $publicId);
+    }
+
+    private function destroyCloudinaryAsset(string $resourceType, string $publicId): void
+    {
+        $cloud = $this->cloudinaryConfig();
+        if ($cloud === null || $publicId === '') {
+            return;
         }
 
         $timestamp = time();

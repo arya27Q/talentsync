@@ -19,6 +19,7 @@ use App\Http\Controllers\Api\Msme\MsmeSubmissionController;
 use App\Http\Controllers\Api\Shared\AuthController;
 use App\Http\Controllers\Api\Shared\DisputeController;
 use App\Http\Controllers\Api\Shared\InboxController;
+use App\Http\Controllers\Api\Shared\MediaProxyController;
 use App\Http\Controllers\Api\Shared\NotificationController;
 use App\Http\Controllers\Api\Shared\WalletController;
 use App\Http\Controllers\Api\Student\PortfolioController;
@@ -28,6 +29,8 @@ use App\Http\Controllers\Api\Student\StudentProfileController;
 use App\Http\Controllers\Api\Student\StudentProjectController;
 use App\Http\Controllers\Api\Student\WorkspaceMessageController;
 use App\Http\Controllers\Api\Student\WorkspaceTaskController;
+
+Route::get('/media/file', [MediaProxyController::class, 'show'])->middleware('throttle:120,1');
 
 Route::prefix('auth')->group(function () {
     Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,1');

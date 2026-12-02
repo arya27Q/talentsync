@@ -16,11 +16,12 @@ class CloudinaryMediaStorageTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_cloudinary_uploads_images_and_pdfs_with_signed_requests_and_leaves_local_disk_empty(): void
+    public function test_cloudinary_uploads_images_and_pdfs_with_signed_requests_and_streams_pdf_cleanly(): void
     {
         Storage::fake('public');
 
         config([
+            'app.url' => 'https://talentsync-api-production.up.railway.app',
             'services.cloudinary.url' => 'cloudinary://demo_key:demo_secret@demo_cloud',
             'services.cloudinary.cloud_name' => null,
             'services.cloudinary.api_key' => null,
@@ -37,6 +38,11 @@ class CloudinaryMediaStorageTest extends TestCase
                 'secure_url' => 'https://res.cloudinary.com/demo_cloud/raw/upload/v1700000002/talentsync/mentor-cvs/cv_xyz.pdf',
                 'public_id' => 'talentsync/mentor-cvs/cv_xyz.pdf',
             ], 200),
+            'https://api.cloudinary.com/v1_1/demo_cloud/raw/download*' => Http::response(
+                "%PDF-1.4\n%%EOF",
+                200,
+                ['Content-Type' => 'application/pdf'],
+            ),
             'https://api.cloudinary.com/v1_1/demo_cloud/*/destroy' => Http::response([
                 'result' => 'ok',
             ], 200),
@@ -45,9 +51,9 @@ class CloudinaryMediaStorageTest extends TestCase
         Role::firstOrCreate(['name' => 'student'], ['description' => 'Student']);
         Role::firstOrCreate(['name' => 'mentor'], ['description' => 'Mentor']);
 
-        // 1. Register student with KTM image -> uploaded to Cloudinary image endpoint, zero local disk files
+        // 1. Register student with KTM image -> direct Cloudinary CDN URL, zero local disk files
         $ktmFile = UploadedFile::fake()->image('ktm.png', 200, 120);
-        $studentRes = $this->post('/api/auth/register', [
+        $this->post('/api/auth/register', [
             'role' => 'student',
             'name' => 'Cloud Student',
             'email' => 'cloud.student@unesa.ac.id',
@@ -64,7 +70,7 @@ class CloudinaryMediaStorageTest extends TestCase
             StudentProfile::where('student_id_number', '24051214999')->value('ktm_document_url'),
         );
 
-        // 2. Register mentor with PDF CV -> uploaded to Cloudinary raw endpoint, zero local disk files
+        // 2. Register mentor with PDF CV -> uploaded to Cloudinary raw, served via signed /api/media/file
         $cvFile = UploadedFile::fake()->create('mentor-cv.pdf', 120, 'application/pdf');
         $mentorRes = $this->post('/api/auth/register-mentor', [
             'name' => 'Cloud Mentor',
@@ -78,18 +84,25 @@ class CloudinaryMediaStorageTest extends TestCase
             'cv_file' => $cvFile,
         ], ['Accept' => 'application/json'])->assertCreated();
 
-        $this->assertSame(
-            'https://res.cloudinary.com/demo_cloud/raw/upload/v1700000002/talentsync/mentor-cvs/cv_xyz.pdf',
-            $mentorRes->json('data.cv_url'),
-        );
+        $cvUrl = (string) $mentorRes->json('data.cv_url');
+        $this->assertStringContainsString('/api/media/file?', $cvUrl);
+
+        // 3. Opening signed PDF URL streams PDF cleanly (HTTP 200 application/pdf); tampered signature is 403
+        $query = parse_url($cvUrl, PHP_URL_QUERY);
+        $this->get('/api/media/file?'.$query)
+            ->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf');
+
+        $this->get('/api/media/file?p=talentsync/mentor-cvs/cv_xyz.pdf&s=tampered_signature')
+            ->assertStatus(403);
 
         // Confirm local public disk stayed 100% empty!
         $this->assertEmpty(Storage::disk('public')->allFiles());
 
-        // 3. Delete both Cloudinary image & raw PDF URLs -> verify proper public_id formatting
+        // 4. Delete both Cloudinary image & signed raw PDF URLs -> verify proper public_id formatting
         $service = app(MediaStorageService::class);
         $service->delete('https://res.cloudinary.com/demo_cloud/image/upload/v1700000001/talentsync/student-ktms/ktm_abc.png');
-        $service->delete('https://res.cloudinary.com/demo_cloud/raw/upload/v1700000002/talentsync/mentor-cvs/cv_xyz.pdf');
+        $service->delete($cvUrl);
 
         Http::assertSent(fn (Request $req) => $req->url() === 'https://api.cloudinary.com/v1_1/demo_cloud/image/upload');
         Http::assertSent(fn (Request $req) => $req->url() === 'https://api.cloudinary.com/v1_1/demo_cloud/raw/upload');
