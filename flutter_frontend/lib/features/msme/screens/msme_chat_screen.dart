@@ -1,5 +1,6 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_frontend/core/utils/pdf_file_validator.dart';
 import 'package:flutter_frontend/core/constants/app_colors.dart';
 import 'package:flutter_frontend/core/network/api_client.dart';
 import 'package:flutter_frontend/core/network/api_exception.dart';
@@ -213,17 +214,24 @@ class _MsmeChatScreenState extends State<MsmeChatScreen> {
     if (projectId == null || _isSending) return;
 
     final picked = await FilePicker.pickFile(
-      dialogTitle: 'Pilih Lampiran Proyek',
+      dialogTitle: 'Pilih Lampiran Proyek (Wajib PDF)',
       type: FileType.custom,
-      allowedExtensions: const ['jpg', 'jpeg', 'png', 'webp', 'pdf', 'zip'],
+      allowedExtensions: PdfFileValidator.allowedExtensions,
     );
     if (picked == null) return;
     final bytes = await picked.readAsBytes();
-    if (bytes.lengthInBytes > 5 * 1024 * 1024) {
+    final validationError = PdfFileValidator.validate(
+      fileName: picked.name,
+      bytes: bytes,
+      maxBytes: 5 * 1024 * 1024,
+      documentLabel: 'Lampiran obrolan',
+    );
+    if (validationError != null) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Ukuran lampiran maksimal 5 MB.'),
+          SnackBar(
+            content: Text(validationError),
+            backgroundColor: const Color(0xFFDC2626),
             behavior: SnackBarBehavior.floating,
           ),
         );

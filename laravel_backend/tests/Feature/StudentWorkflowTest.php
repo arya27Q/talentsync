@@ -27,7 +27,7 @@ class StudentWorkflowTest extends TestCase
     public function test_student_can_register_with_ktm_file_and_login_using_nim_or_email(): void
     {
         Storage::fake('public');
-        $ktm = UploadedFile::fake()->image('ktm.jpg', 600, 400);
+        $ktm = UploadedFile::fake()->create('ktm.pdf', 120, 'application/pdf');
 
         $register = $this->post('/api/auth/register', [
             'name' => 'Andika Octavianto',

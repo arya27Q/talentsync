@@ -128,9 +128,12 @@ class WorkspaceMessageController extends Controller
 
         $data = $request->validate([
             'message' => ['nullable', 'required_without:attachment_file', 'string', 'max:10000'],
-            'attachment_file' => ['sometimes', File::types(['jpg', 'jpeg', 'png', 'webp', 'pdf', 'zip'])->max(5 * 1024)],
+            'attachment_file' => ['sometimes', File::types(['pdf'])->max(5 * 1024)],
             'milestone_id' => ['nullable', 'integer'],
             'student_id' => ['nullable', 'integer', 'exists:users,id'],
+        ], [
+            'attachment_file.mimes' => 'Lampiran obrolan wajib berupa berkas PDF.',
+            'attachment_file.max' => 'Ukuran lampiran PDF maksimal 5 MB.',
         ]);
 
         $threadStudentId = $isStudent

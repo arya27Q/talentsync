@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_frontend/core/utils/pdf_file_validator.dart';
 import 'package:flutter_frontend/core/constants/app_colors.dart';
 import 'package:flutter_frontend/core/network/api_exception.dart';
 import 'package:flutter_frontend/core/routes/app_routes.dart';
@@ -55,31 +56,24 @@ class _StudentRegisterScreenState extends State<StudentRegisterScreen> {
 
   Future<void> _pickKtm() async {
     final picked = await FilePicker.pickFile(
-      dialogTitle: 'Pilih Berkas KTM (PNG, JPG, atau PDF)',
+      dialogTitle: 'Pilih Dokumen KTM (Wajib PDF)',
       type: FileType.custom,
-      allowedExtensions: const ['jpg', 'jpeg', 'png', 'pdf'],
+      allowedExtensions: PdfFileValidator.allowedExtensions,
     );
     if (picked == null) return;
-    final ext = picked.name.contains('.')
-        ? picked.name.split('.').last.toLowerCase()
-        : '';
-    if (!['jpg', 'jpeg', 'png', 'pdf'].contains(ext)) {
+    final bytes = await picked.readAsBytes();
+    final validationError = PdfFileValidator.validate(
+      fileName: picked.name,
+      bytes: bytes,
+      maxBytes: 5 * 1024 * 1024,
+      documentLabel: 'Dokumen KTM',
+    );
+    if (validationError != null) {
       if (mounted) {
         AppStatusDialog.showError(
           context,
           title: 'Format KTM Tidak Didukung',
-          message: 'Berkas KTM hanya mendukung format PNG, JPG, atau PDF.',
-        );
-      }
-      return;
-    }
-    final bytes = await picked.readAsBytes();
-    if (bytes.lengthInBytes > 5 * 1024 * 1024) {
-      if (mounted) {
-        AppStatusDialog.showError(
-          context,
-          title: 'Ukuran Berkas Terlalu Besar',
-          message: 'Ukuran foto/berkas KTM maksimal 5 MB.',
+          message: validationError,
         );
       }
       return;
@@ -437,7 +431,7 @@ class _StudentRegisterScreenState extends State<StudentRegisterScreen> {
                 ),
                 const SizedBox(height: 6),
                 const Text(
-                  'Foto / Dokumen KTM (Opsional saat daftar)',
+                  'Dokumen KTM - Wajib PDF (Opsional saat daftar)',
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.bold,
@@ -469,7 +463,7 @@ class _StudentRegisterScreenState extends State<StudentRegisterScreen> {
                         const SizedBox(width: 12),
                         Expanded(
                           child: Text(
-                            _ktmFileName ?? 'Pilih Foto / PDF KTM (Maks. 5 MB)',
+                            _ktmFileName ?? 'Pilih Dokumen KTM (Wajib PDF, Maks. 5 MB)',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(

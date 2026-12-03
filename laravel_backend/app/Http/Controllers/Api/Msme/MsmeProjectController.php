@@ -108,13 +108,13 @@ class MsmeProjectController extends Controller
         );
 
         $data = $request->validate([
-            'title' => ['required', 'string', 'max:200'],
-            'category' => ['required', 'string', 'max:100'],
+            'title' => ['required', 'string', 'max:80'],
+            'category' => ['required', 'string', 'max:60'],
             'division' => ['nullable', 'string', 'max:120'],
             'reward_tc' => ['required', 'integer', 'min:5', 'max:1000000'],
             'deadline' => ['nullable', 'date'],
             'deadline_days' => ['nullable', 'integer', 'min:1', 'max:365'],
-            'duration_label' => ['nullable', 'string', 'max:60'],
+            'duration_label' => ['nullable', 'string', 'max:24'],
             'work_mode' => ['nullable', 'string', 'max:30'],
             'location_label' => ['nullable', 'string', 'max:120'],
             'description' => ['required', 'string'],
@@ -268,13 +268,13 @@ class MsmeProjectController extends Controller
         abort_unless($project->msme_id === $user->id, 403, 'Anda tidak berhak mengubah proyek ini.');
 
         $data = $request->validate([
-            'title' => ['sometimes', 'required', 'string', 'max:200'],
-            'category' => ['sometimes', 'required', 'string', 'max:100'],
+            'title' => ['sometimes', 'required', 'string', 'max:80'],
+            'category' => ['sometimes', 'required', 'string', 'max:60'],
             'division' => ['nullable', 'string', 'max:120'],
             'reward_tc' => ['sometimes', 'required', 'integer', 'min:5', 'max:1000000'],
             'deadline' => ['nullable', 'date'],
             'deadline_days' => ['nullable', 'integer', 'min:1', 'max:365'],
-            'duration_label' => ['nullable', 'string', 'max:60'],
+            'duration_label' => ['nullable', 'string', 'max:24'],
             'work_mode' => ['nullable', 'string', 'max:30'],
             'location_label' => ['nullable', 'string', 'max:120'],
             'description' => ['sometimes', 'required', 'string'],

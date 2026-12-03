@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_frontend/core/utils/pdf_file_validator.dart';
 import 'package:flutter_frontend/core/constants/app_colors.dart';
 import 'package:flutter_frontend/core/network/api_client.dart';
 import 'package:flutter_frontend/core/network/api_exception.dart';
@@ -133,18 +134,24 @@ class _SubmissionScreenState extends State<SubmissionScreen> {
 
   Future<void> _pickFile() async {
     final file = await FilePicker.pickFile(
-      dialogTitle: 'Pilih Berkas Deliverable',
+      dialogTitle: 'Pilih Berkas Deliverable (Wajib PDF)',
       type: FileType.custom,
-      allowedExtensions: const ['zip', 'pdf', 'png', 'jpg', 'jpeg', 'webp'],
+      allowedExtensions: PdfFileValidator.allowedExtensions,
     );
     if (file == null) return;
     final bytes = await file.readAsBytes();
-    if (bytes.lengthInBytes > 10 * 1024 * 1024) {
+    final validationError = PdfFileValidator.validate(
+      fileName: file.name,
+      bytes: bytes,
+      maxBytes: 10 * 1024 * 1024,
+      documentLabel: 'Berkas deliverable',
+    );
+    if (validationError != null) {
       if (mounted) {
         await AppStatusDialog.showError(
           context,
-          title: 'Berkas Terlalu Besar',
-          message: 'Ukuran berkas deliverable maksimal 10 MB.',
+          title: 'Format Berkas Tidak Valid',
+          message: validationError,
         );
       }
       return;
@@ -177,7 +184,7 @@ class _SubmissionScreenState extends State<SubmissionScreen> {
         context,
         title: 'Berkas Belum Dipilih',
         message:
-            'Pilih berkas deliverable (ZIP, PDF, atau gambar) terlebih dahulu.',
+            'Pilih berkas deliverable berformat PDF (.pdf) terlebih dahulu.',
       );
       return;
     }
@@ -831,7 +838,7 @@ class _SubmissionScreenState extends State<SubmissionScreen> {
                                   const SizedBox(width: 10),
                                   Expanded(
                                     child: Text(
-                                      _pickedFileName ?? 'Pilih berkas ZIP/PDF/Gambar (Maks 10 MB)',
+                                      _pickedFileName ?? 'Pilih berkas PDF (Wajib PDF, Maks 10 MB)',
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                     ),

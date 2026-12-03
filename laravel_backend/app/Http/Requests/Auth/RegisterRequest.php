@@ -23,7 +23,7 @@ class RegisterRequest extends FormRequest
             'major' => ['required_if:role,student', 'nullable', 'string', 'max:100'],
             'student_id_number' => ['required_if:role,student', 'nullable', 'string', 'max:50', 'unique:student_profiles,student_id_number'],
             'ktm_document_url' => ['nullable', 'url', 'max:2048'],
-            'ktm_file' => ['sometimes', File::types(['jpg', 'jpeg', 'png', 'pdf'])->max(5 * 1024)],
+            'ktm_file' => ['sometimes', File::types(['pdf'])->max(5 * 1024)],
             'avatar_file' => ['sometimes', File::types(['jpg', 'jpeg', 'png'])->max(3 * 1024)],
             'avatar_url' => ['nullable', 'string', 'max:2048'],
             'cohort_year' => ['nullable', 'string', 'max:20'],
@@ -47,6 +47,7 @@ class RegisterRequest extends FormRequest
         return [
             'student_id_number.unique' => 'Akun sudah pernah terdaftar. Silakan langsung masuk melalui halaman login.',
             'email.unique' => 'Akun sudah pernah terdaftar. Silakan langsung masuk melalui halaman login.',
+            'ktm_file.mimes' => 'Format dokumen KTM wajib berupa berkas PDF.',
             'ktm_file.max' => 'Ukuran dokumen KTM maksimal 5 MB.',
             'avatar_file.mimes' => 'Format foto profil hanya mendukung PNG atau JPG/JPEG.',
             'avatar_file.max' => 'Ukuran foto profil maksimal 3 MB.',

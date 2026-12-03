@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_frontend/core/utils/pdf_file_validator.dart';
 import 'package:flutter_frontend/core/constants/app_colors.dart';
 import 'package:flutter_frontend/core/routes/app_routes.dart';
 import 'package:flutter_frontend/core/routes/student_route_args.dart';
@@ -106,18 +107,24 @@ class _StudentSetupProfileScreenState extends State<StudentSetupProfileScreen> {
     setState(() => _isUploading = true);
     try {
       final file = await FilePicker.pickFile(
-        dialogTitle: 'Pilih Berkas KTM',
+        dialogTitle: 'Pilih Dokumen KTM (Wajib PDF)',
         type: FileType.custom,
-        allowedExtensions: const ['jpg', 'jpeg', 'png', 'webp', 'pdf'],
+        allowedExtensions: PdfFileValidator.allowedExtensions,
       );
       if (file == null) return;
       final bytes = await file.readAsBytes();
-      if (bytes.lengthInBytes > 5 * 1024 * 1024) {
+      final validationError = PdfFileValidator.validate(
+        fileName: file.name,
+        bytes: bytes,
+        maxBytes: 5 * 1024 * 1024,
+        documentLabel: 'Dokumen KTM',
+      );
+      if (validationError != null) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Ukuran berkas KTM maksimal 5 MB.'),
-              backgroundColor: AppColors.darkSlate,
+            SnackBar(
+              content: Text(validationError),
+              backgroundColor: const Color(0xFFDC2626),
             ),
           );
         }
@@ -418,9 +425,9 @@ class _StudentSetupProfileScreenState extends State<StudentSetupProfileScreen> {
 
                     const SizedBox(height: 20),
 
-                    // Field 3: Foto Kartu Tanda Mahasiswa (Upload Card)
+                    // Field 3: Dokumen Kartu Tanda Mahasiswa (Upload Card)
                     const Text(
-                      'Foto Kartu Tanda Mahasiswa',
+                      'Dokumen Kartu Tanda Mahasiswa (PDF)',
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.bold,
@@ -465,9 +472,8 @@ class _StudentSetupProfileScreenState extends State<StudentSetupProfileScreen> {
                                       )
                                     : Icon(
                                         _uploadedFileName != null
-                                            ? Icons.check_circle_outline_rounded
-                                            : Icons
-                                                  .add_photo_alternate_outlined,
+                                            ? Icons.check_circle_rounded
+                                            : Icons.picture_as_pdf_rounded,
                                         color: AppColors.primaryNavy,
                                         size: 26,
                                       ),
@@ -475,7 +481,7 @@ class _StudentSetupProfileScreenState extends State<StudentSetupProfileScreen> {
                             ),
                             const SizedBox(height: 14),
                             Text(
-                              _uploadedFileName ?? 'Ketuk untuk unggah KTM',
+                              _uploadedFileName ?? 'Ketuk untuk unggah KTM (Wajib PDF)',
                               textAlign: TextAlign.center,
                               style: const TextStyle(
                                 fontSize: 14,
@@ -485,7 +491,7 @@ class _StudentSetupProfileScreenState extends State<StudentSetupProfileScreen> {
                             ),
                             const SizedBox(height: 6),
                             const Text(
-                              'JPG atau PNG, maks. 5 MB. Pastikan nama dan NIM terbaca.',
+                              'Wajib format PDF (.pdf), maks. 5 MB. Pastikan nama dan NIM terbaca.',
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 fontSize: 12,

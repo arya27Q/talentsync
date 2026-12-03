@@ -4,6 +4,7 @@ import 'package:flutter_frontend/core/network/api_exception.dart';
 import 'package:flutter_frontend/core/routes/app_routes.dart';
 import 'package:flutter_frontend/core/widgets/app_status_dialog.dart';
 import 'package:flutter_frontend/features/auth/data/auth_api.dart';
+import 'package:flutter_frontend/features/auth/widgets/forgot_password_sheet.dart';
 
 class MsmeAuthScreen extends StatefulWidget {
   const MsmeAuthScreen({super.key, this.authApi});
@@ -142,13 +143,12 @@ class _MsmeAuthScreenState extends State<MsmeAuthScreen> {
   }
 
   void _forgotPassword() {
-    AppStatusDialog.show(
+    ForgotPasswordSheet.show(
       context,
-      type: AppStatusDialogType.info,
-      title: 'Pemulihan Kata Sandi',
-      message:
-          'Kirim permintaan pemulihan kata sandi ke administrator atau periksa email bisnis terdaftar Anda.',
-      primaryButtonText: 'Mengerti',
+      role: 'msme',
+      roleLabel: 'Mitra UMKM',
+      initialIdentifier: _emailController.text.trim(),
+      authApi: _authApi,
     );
   }
 

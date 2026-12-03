@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_frontend/core/utils/pdf_file_validator.dart';
 import 'package:flutter_frontend/core/constants/app_colors.dart';
 import 'package:flutter_frontend/core/network/api_client.dart';
 import 'package:flutter_frontend/core/network/api_exception.dart';
@@ -177,12 +178,22 @@ class _SwitchToMentorScreenState extends State<SwitchToMentorScreen> {
   Future<void> _pickCertificate() async {
     try {
       final file = await FilePicker.pickFile(
-        dialogTitle: 'Pilih Berkas Sertifikasi Industri atau Rekomendasi',
+        dialogTitle: 'Pilih Berkas Sertifikat (Wajib PDF)',
         type: FileType.custom,
-        allowedExtensions: const ['pdf', 'jpg', 'jpeg', 'png'],
+        allowedExtensions: PdfFileValidator.allowedExtensions,
       );
       if (file == null) return;
       final bytes = await file.readAsBytes();
+      final validationError = PdfFileValidator.validate(
+        fileName: file.name,
+        bytes: bytes,
+        maxBytes: 5 * 1024 * 1024,
+        documentLabel: 'Berkas sertifikat',
+      );
+      if (validationError != null) {
+        _showSnack(validationError, isError: true);
+        return;
+      }
       setState(() {
         _certFileName = file.name;
         _certBytes = bytes;
@@ -1105,8 +1116,8 @@ class _SwitchToMentorScreenState extends State<SwitchToMentorScreen> {
               ),
               label: Text(
                 _certFileName == null
-                    ? 'Pilih Berkas Sertifikat (PDF / Gambar)'
-                    : 'Ganti Berkas Sertifikat',
+                    ? 'Pilih Berkas Sertifikat (Wajib PDF)'
+                    : 'Ganti Berkas Sertifikat (PDF)',
                 style: const TextStyle(
                   fontWeight: FontWeight.bold,
                   color: AppColors.primaryNavy,

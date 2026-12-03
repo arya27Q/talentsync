@@ -29,7 +29,7 @@ class UpdateStudentProfileRequest extends FormRequest
             'avatar_file' => ['sometimes', File::types(['jpg', 'jpeg', 'png'])->max(3 * 1024)],
             'avatar_url' => ['sometimes', 'nullable', 'string', 'max:2048'],
             'remove_avatar' => ['sometimes', 'boolean'],
-            'ktm_file' => ['sometimes', File::types(['jpg', 'jpeg', 'png', 'pdf'])->max(5 * 1024)],
+            'ktm_file' => ['sometimes', File::types(['pdf'])->max(5 * 1024)],
             'skills' => ['sometimes', 'array'],
             'skills.*' => ['required'],
         ];
@@ -40,7 +40,7 @@ class UpdateStudentProfileRequest extends FormRequest
         return [
             'avatar_file.mimes' => 'Format foto profil hanya mendukung PNG atau JPG/JPEG.',
             'avatar_file.max' => 'Ukuran foto profil maksimal 3 MB.',
-            'ktm_file.mimes' => 'Format berkas KTM harus PNG, JPG, atau PDF.',
+            'ktm_file.mimes' => 'Format berkas KTM wajib berupa PDF.',
             'ktm_file.max' => 'Ukuran berkas KTM maksimal 5 MB.',
         ];
     }

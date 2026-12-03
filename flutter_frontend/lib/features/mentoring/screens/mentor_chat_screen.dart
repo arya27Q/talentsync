@@ -1,5 +1,6 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_frontend/core/utils/pdf_file_validator.dart';
 import 'package:flutter_frontend/core/constants/app_colors.dart';
 import 'package:flutter_frontend/core/network/api_client.dart';
 import 'package:flutter_frontend/core/network/api_exception.dart';
@@ -142,12 +143,29 @@ class _MentorChatScreenState extends State<MentorChatScreen> {
     if (enrollmentId == null || _isSending) return;
 
     final file = await FilePicker.pickFile(
-      dialogTitle: 'Pilih Lampiran',
+      dialogTitle: 'Pilih Lampiran (Wajib PDF)',
       type: FileType.custom,
-      allowedExtensions: const ['jpg', 'jpeg', 'png', 'webp', 'pdf', 'zip'],
+      allowedExtensions: PdfFileValidator.allowedExtensions,
     );
     if (file == null) return;
     final bytes = await file.readAsBytes();
+    final validationError = PdfFileValidator.validate(
+      fileName: file.name,
+      bytes: bytes,
+      maxBytes: 5 * 1024 * 1024,
+      documentLabel: 'Lampiran obrolan',
+    );
+    if (validationError != null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(validationError),
+            backgroundColor: const Color(0xFFDC2626),
+          ),
+        );
+      }
+      return;
+    }
 
     setState(() => _isSending = true);
     try {

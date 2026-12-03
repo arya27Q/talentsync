@@ -4,6 +4,7 @@ import 'package:flutter_frontend/core/network/api_exception.dart';
 import 'package:flutter_frontend/core/routes/app_routes.dart';
 import 'package:flutter_frontend/core/widgets/app_status_dialog.dart';
 import 'package:flutter_frontend/features/auth/data/auth_api.dart';
+import 'package:flutter_frontend/features/auth/widgets/forgot_password_sheet.dart';
 
 class StudentAuthScreen extends StatefulWidget {
   const StudentAuthScreen({super.key, this.authApi});
@@ -357,12 +358,12 @@ class _StudentAuthScreenState extends State<StudentAuthScreen> {
                     alignment: Alignment.centerRight,
                     child: GestureDetector(
                       onTap: () {
-                        AppStatusDialog.show(
+                        ForgotPasswordSheet.show(
                           context,
-                          type: AppStatusDialogType.info,
-                          title: 'Lupa Kata Sandi',
-                          message: 'Silakan hubungi administrator kampus Anda atau Pusat Bantuan TalentSync untuk melakukan reset kata sandi akun mahasiswa.',
-                          primaryButtonText: 'Mengerti',
+                          role: 'student',
+                          roleLabel: 'Mahasiswa',
+                          initialIdentifier: _nimController.text.trim(),
+                          authApi: _authApi,
                         );
                       },
                       child: const Text(

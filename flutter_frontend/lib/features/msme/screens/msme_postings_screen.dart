@@ -441,6 +441,8 @@ class _MsmePostingsScreenState extends State<MsmePostingsScreen> {
                     children: [
                       Text(
                         title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.bold,
@@ -462,16 +464,16 @@ class _MsmePostingsScreenState extends State<MsmePostingsScreen> {
             ),
           ),
           const SizedBox(height: 14),
-          Row(
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
             children: [
               _buildTagChip(
                 category,
                 const Color(0xFFEFF6FF),
                 AppColors.primaryNavy,
               ),
-              const SizedBox(width: 8),
               _buildTcTagChip('$rewardTc TC'),
-              const SizedBox(width: 8),
               _buildTagChip(
                 duration,
                 const Color(0xFFF1F5F9),
@@ -685,6 +687,8 @@ class _MsmePostingsScreenState extends State<MsmePostingsScreen> {
                     children: [
                       Text(
                         title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.bold,
@@ -1032,6 +1036,8 @@ class _MsmePostingsScreenState extends State<MsmePostingsScreen> {
                     children: [
                       Text(
                         title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.bold,
@@ -1202,16 +1208,16 @@ class _MsmePostingsScreenState extends State<MsmePostingsScreen> {
         const SizedBox(height: 14),
 
         // Tag Chips
-        Row(
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
           children: [
             _buildTagChip(
               'Mobile',
               const Color(0xFFEFF6FF),
               AppColors.primaryNavy,
             ),
-            const SizedBox(width: 8),
             _buildTcTagChip('380 TC'),
-            const SizedBox(width: 8),
             _buildTagChip(
               '1 Bulan',
               const Color(0xFFF1F5F9),
@@ -1423,16 +1429,16 @@ class _MsmePostingsScreenState extends State<MsmePostingsScreen> {
         const SizedBox(height: 14),
 
         // Tag Chips
-        Row(
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
           children: [
             _buildTagChip(
               'UI/UX Design',
               const Color(0xFFEFF6FF),
               AppColors.primaryNavy,
             ),
-            const SizedBox(width: 8),
             _buildTcTagChip('120 TC'),
-            const SizedBox(width: 8),
             _buildTagChip(
               '3 Minggu',
               const Color(0xFFF1F5F9),
@@ -1715,16 +1721,16 @@ class _MsmePostingsScreenState extends State<MsmePostingsScreen> {
         const SizedBox(height: 14),
 
         // Tag Chips
-        Row(
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
           children: [
             _buildTagChip(
               'Desain',
               const Color(0xFFEFF6FF),
               AppColors.primaryNavy,
             ),
-            const SizedBox(width: 8),
             _buildTcTagChip('60 TC'),
-            const SizedBox(width: 8),
             _buildTagChip(
               '5 Hari',
               const Color(0xFFF1F5F9),
@@ -1862,18 +1868,24 @@ class _MsmePostingsScreenState extends State<MsmePostingsScreen> {
     ),
   );
 
-  Widget _buildTagChip(String label, Color bg, Color textColor) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-    decoration: BoxDecoration(
-      color: bg,
-      borderRadius: BorderRadius.circular(8),
-    ),
-    child: Text(
-      label,
-      style: TextStyle(
-        color: textColor,
-        fontWeight: FontWeight.bold,
-        fontSize: 11.5,
+  Widget _buildTagChip(String label, Color bg, Color textColor) => ConstrainedBox(
+    constraints: const BoxConstraints(maxWidth: 165),
+    child: Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        softWrap: false,
+        style: TextStyle(
+          color: textColor,
+          fontWeight: FontWeight.bold,
+          fontSize: 11.5,
+        ),
       ),
     ),
   );

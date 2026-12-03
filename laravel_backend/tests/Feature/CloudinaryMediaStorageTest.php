@@ -31,8 +31,8 @@ class CloudinaryMediaStorageTest extends TestCase
 
         Http::fake([
             'https://api.cloudinary.com/v1_1/demo_cloud/image/upload' => Http::response([
-                'secure_url' => 'https://res.cloudinary.com/demo_cloud/image/upload/v1700000001/talentsync/student-ktms/ktm_abc.png',
-                'public_id' => 'talentsync/student-ktms/ktm_abc',
+                'secure_url' => 'https://res.cloudinary.com/demo_cloud/image/upload/v1700000001/talentsync/student-avatars/avatar_abc.png',
+                'public_id' => 'talentsync/student-avatars/avatar_abc',
             ], 200),
             'https://api.cloudinary.com/v1_1/demo_cloud/raw/upload' => Http::response([
                 'secure_url' => 'https://res.cloudinary.com/demo_cloud/raw/upload/v1700000002/talentsync/mentor-cvs/cv_xyz.pdf',
@@ -51,8 +51,9 @@ class CloudinaryMediaStorageTest extends TestCase
         Role::firstOrCreate(['name' => 'student'], ['description' => 'Student']);
         Role::firstOrCreate(['name' => 'mentor'], ['description' => 'Mentor']);
 
-        // 1. Register student with KTM image -> direct Cloudinary CDN URL, zero local disk files
-        $ktmFile = UploadedFile::fake()->image('ktm.png', 200, 120);
+        // 1. Register student with avatar image (direct CDN) + KTM PDF (signed stream proxy)
+        $avatarFile = UploadedFile::fake()->image('avatar.png', 200, 200);
+        $ktmFile = UploadedFile::fake()->create('ktm.pdf', 120, 'application/pdf');
         $this->post('/api/auth/register', [
             'role' => 'student',
             'name' => 'Cloud Student',
@@ -62,12 +63,17 @@ class CloudinaryMediaStorageTest extends TestCase
             'university' => 'Universitas Negeri Surabaya',
             'major' => 'S1 Sistem Informasi',
             'student_id_number' => '24051214999',
+            'avatar_file' => $avatarFile,
             'ktm_file' => $ktmFile,
         ], ['Accept' => 'application/json'])->assertCreated();
 
         $this->assertSame(
-            'https://res.cloudinary.com/demo_cloud/image/upload/v1700000001/talentsync/student-ktms/ktm_abc.png',
-            StudentProfile::where('student_id_number', '24051214999')->value('ktm_document_url'),
+            'https://res.cloudinary.com/demo_cloud/image/upload/v1700000001/talentsync/student-avatars/avatar_abc.png',
+            StudentProfile::where('student_id_number', '24051214999')->value('avatar_url'),
+        );
+        $this->assertStringContainsString(
+            '/api/media/file?',
+            (string) StudentProfile::where('student_id_number', '24051214999')->value('ktm_document_url'),
         );
 
         // 2. Register mentor with PDF CV -> uploaded to Cloudinary raw, served via signed /api/media/file

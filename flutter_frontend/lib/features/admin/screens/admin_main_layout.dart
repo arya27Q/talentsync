@@ -8,6 +8,7 @@ import 'package:flutter_frontend/core/widgets/brand_logo.dart';
 import 'package:flutter_frontend/features/admin/data/admin_api.dart';
 import 'package:flutter_frontend/features/admin/widgets/admin_catalog_panel.dart';
 import 'package:flutter_frontend/features/admin/widgets/admin_csv_dialog.dart';
+import 'package:flutter_frontend/features/admin/widgets/admin_password_reset_panel.dart';
 import 'package:flutter_frontend/features/admin/widgets/admin_security_panel.dart';
 
 class AdminMainLayout extends StatefulWidget {
@@ -103,6 +104,13 @@ class _AdminMainLayoutState extends State<AdminMainLayout> {
               'Deteksi anomali TimeCoin, audit log, broadcast, dan sesi admin',
           group: 'KEAMANAN',
           icon: Icons.shield_rounded,
+        ),
+        (
+          label: 'Reset Sandi',
+          subtitle:
+              'Terbitkan kode reset 6 digit untuk akun Mahasiswa, UMKM, dan Mentor',
+          group: 'KEAMANAN',
+          icon: Icons.lock_reset_rounded,
         ),
       ];
 
@@ -207,6 +215,7 @@ class _AdminMainLayoutState extends State<AdminMainLayout> {
             _txTotal = txRes.total;
           });
         case 5:
+        case 6:
           break;
       }
     } on ApiException catch (e) {
@@ -1025,6 +1034,8 @@ class _AdminMainLayoutState extends State<AdminMainLayout> {
         ((queues['pending_cash_outs'] as num?)?.toInt() ?? 0) +
         ((queues['pending_mentor_premium'] as num?)?.toInt() ?? 0);
     final openDisputes = (queues['open_disputes'] as num?)?.toInt() ?? 0;
+    final pendingPasswordResets =
+        (queues['pending_password_resets'] as num?)?.toInt() ?? 0;
 
     return Container(
       width: isDrawer ? double.infinity : 270,
@@ -1092,6 +1103,7 @@ class _AdminMainLayoutState extends State<AdminMainLayout> {
                   isDrawer: isDrawer,
                   pendingApprovals: pendingApprovals,
                   openDisputes: openDisputes,
+                  pendingPasswordResets: pendingPasswordResets,
                 ),
               ),
             ),
@@ -1168,6 +1180,7 @@ class _AdminMainLayoutState extends State<AdminMainLayout> {
     required bool isDrawer,
     required int pendingApprovals,
     required int openDisputes,
+    required int pendingPasswordResets,
   }) {
     final widgets = <Widget>[];
     String? lastGroup;
@@ -1195,7 +1208,7 @@ class _AdminMainLayoutState extends State<AdminMainLayout> {
       final active = _selectedSection == i;
       final badgeCount = i == 1
           ? pendingApprovals
-          : (i == 2 ? openDisputes : 0);
+          : (i == 2 ? openDisputes : (i == 6 ? pendingPasswordResets : 0));
 
       widgets.add(
         Padding(
@@ -1439,7 +1452,17 @@ class _AdminMainLayoutState extends State<AdminMainLayout> {
       2 => _buildDisputesSection(),
       3 => _buildUsersSection(width),
       4 => _buildProjectsAndLedgerSection(width),
-      _ => AdminSecurityPanel(api: _api, onNotify: _showSnack),
+      5 => AdminSecurityPanel(api: _api, onNotify: _showSnack),
+      _ => AdminPasswordResetPanel(
+        api: _api,
+        onNotify: _showSnack,
+        onQueueChanged: () async {
+          try {
+            final dash = await _api.dashboard();
+            if (mounted) setState(() => _dashboard = dash);
+          } catch (_) {}
+        },
+      ),
     };
   }
 

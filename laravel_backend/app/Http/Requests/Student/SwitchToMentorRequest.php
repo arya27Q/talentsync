@@ -25,7 +25,15 @@ class SwitchToMentorRequest extends FormRequest
             'portfolio_url' => ['nullable', 'url', 'max:2048'],
             'external_certificate_title' => ['nullable', 'string', 'max:200'],
             'external_certificate_issuer' => ['nullable', 'string', 'max:150'],
-            'external_certificate_file' => ['sometimes', File::types(['pdf', 'jpg', 'jpeg', 'png', 'webp'])->max(5 * 1024)],
+            'external_certificate_file' => ['sometimes', File::types(['pdf'])->max(5 * 1024)],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'external_certificate_file.mimes' => 'Format sertifikat wajib berupa berkas PDF.',
+            'external_certificate_file.max' => 'Ukuran berkas sertifikat maksimal 5 MB.',
         ];
     }
 }

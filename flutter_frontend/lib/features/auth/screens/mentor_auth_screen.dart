@@ -4,6 +4,7 @@ import 'package:flutter_frontend/core/network/api_exception.dart';
 import 'package:flutter_frontend/core/routes/app_routes.dart';
 import 'package:flutter_frontend/core/widgets/app_status_dialog.dart';
 import 'package:flutter_frontend/features/auth/data/auth_api.dart';
+import 'package:flutter_frontend/features/auth/widgets/forgot_password_sheet.dart';
 
 class MentorAuthScreen extends StatefulWidget {
   const MentorAuthScreen({super.key});
@@ -133,13 +134,12 @@ class _MentorAuthScreenState extends State<MentorAuthScreen> {
   }
 
   void _forgotPassword() {
-    AppStatusDialog.show(
+    ForgotPasswordSheet.show(
       context,
-      type: AppStatusDialogType.info,
-      title: 'Reset Kata Sandi',
-      message:
-          'Masukkan alamat email terdaftar melalui layanan bantuan TalentSync untuk menerima tautan pemulihan kata sandi akun mentor.',
-      primaryButtonText: 'Mengerti',
+      role: 'mentor',
+      roleLabel: 'Peer Mentor',
+      initialIdentifier: _emailController.text.trim(),
+      authApi: _authApi,
     );
   }
 

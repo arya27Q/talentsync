@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_frontend/core/utils/pdf_file_validator.dart';
 import 'package:flutter_frontend/core/constants/app_colors.dart';
 import 'package:flutter_frontend/core/network/api_exception.dart';
 import 'package:flutter_frontend/core/routes/app_routes.dart';
@@ -146,18 +147,24 @@ class _ApplyProjectScreenState extends State<ApplyProjectScreen> {
 
   Future<void> _pickCvFile() async {
     final picked = await FilePicker.pickFile(
-      dialogTitle: 'Pilih Dokumen CV (PDF/DOC/Gambar)',
+      dialogTitle: 'Pilih Dokumen CV (Wajib PDF)',
       type: FileType.custom,
-      allowedExtensions: const ['pdf', 'doc', 'docx', 'jpg', 'jpeg', 'png'],
+      allowedExtensions: PdfFileValidator.allowedExtensions,
     );
     if (picked == null) return;
     final bytes = await picked.readAsBytes();
-    if (bytes.lengthInBytes > 5 * 1024 * 1024) {
+    final validationError = PdfFileValidator.validate(
+      fileName: picked.name,
+      bytes: bytes,
+      maxBytes: 5 * 1024 * 1024,
+      documentLabel: 'Dokumen CV',
+    );
+    if (validationError != null) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Ukuran file CV maksimal 5 MB.'),
-            backgroundColor: Color(0xFFDC2626),
+          SnackBar(
+            content: Text(validationError),
+            backgroundColor: const Color(0xFFDC2626),
           ),
         );
       }
@@ -689,7 +696,7 @@ class _ApplyProjectScreenState extends State<ApplyProjectScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              _cvFileName ?? 'Unggah File CV (PDF / DOC)',
+                              _cvFileName ?? 'Unggah File CV (Wajib PDF)',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
@@ -701,7 +708,7 @@ class _ApplyProjectScreenState extends State<ApplyProjectScreen> {
                             Text(
                               _cvFileBytes != null
                                   ? '${(_cvFileBytes!.lengthInBytes / 1024).toStringAsFixed(0)} KB · Siap dikirim'
-                                  : 'Maks. 5 MB (format PDF sangat disarankan)',
+                                  : 'Maks. 5 MB · Hanya format PDF (.pdf)',
                               style: const TextStyle(
                                 fontSize: 11.5,
                                 color: AppColors.secondarySlate,

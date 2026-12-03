@@ -31,7 +31,10 @@ class MentoringMessageController extends Controller
         $data = $request->validate([
             'message' => ['nullable', 'required_without_all:attachment_url,attachment_file', 'string', 'max:10000'],
             'attachment_url' => ['nullable', 'required_without_all:message,attachment_file', 'url', 'max:2048'],
-            'attachment_file' => ['sometimes', File::types(['jpg', 'jpeg', 'png', 'webp', 'pdf', 'zip'])->max(5 * 1024)],
+            'attachment_file' => ['sometimes', File::types(['pdf'])->max(5 * 1024)],
+        ], [
+            'attachment_file.mimes' => 'Lampiran obrolan wajib berupa berkas PDF.',
+            'attachment_file.max' => 'Ukuran lampiran PDF maksimal 5 MB.',
         ]);
 
         $attachmentUrl = $data['attachment_url'] ?? null;

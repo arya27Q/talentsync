@@ -11,6 +11,7 @@ use App\Models\MentoringClass;
 use App\Models\MentorPremiumSubscription;
 use App\Models\MentorProfile;
 use App\Models\MsmeSubscription;
+use App\Models\PasswordResetRequest;
 use App\Models\Project;
 use App\Models\Reward;
 use App\Models\StudentProfile;
@@ -97,6 +98,7 @@ class AdminPortalController extends Controller
                     'pending_mentor_premium' => MentorPremiumSubscription::where('payment_status', 'pending')->count(),
                     'open_disputes' => EscrowDispute::where('status', 'open')->count(),
                     'suspended_users' => User::whereNotNull('suspended_at')->count(),
+                    'pending_password_resets' => PasswordResetRequest::where('status', 'pending')->count(),
                 ],
                 'recent_transactions' => $recentTransactions,
             ],

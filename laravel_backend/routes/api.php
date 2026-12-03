@@ -21,6 +21,7 @@ use App\Http\Controllers\Api\Shared\DisputeController;
 use App\Http\Controllers\Api\Shared\InboxController;
 use App\Http\Controllers\Api\Shared\MediaProxyController;
 use App\Http\Controllers\Api\Shared\NotificationController;
+use App\Http\Controllers\Api\Shared\PasswordResetController;
 use App\Http\Controllers\Api\Shared\WalletController;
 use App\Http\Controllers\Api\Student\PortfolioController;
 use App\Http\Controllers\Api\Student\ProjectController;
@@ -36,6 +37,8 @@ Route::prefix('auth')->group(function () {
     Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,1');
     Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:5,1');
     Route::post('/register-mentor', [AuthController::class, 'registerMentor'])->middleware('throttle:5,1');
+    Route::post('/password-reset/request', [PasswordResetController::class, 'submitRequest'])->middleware('throttle:5,1');
+    Route::post('/password-reset/confirm', [PasswordResetController::class, 'confirmReset'])->middleware('throttle:10,1');
 
     Route::middleware('auth:sanctum')->group(function () {
         Route::post('/logout', [AuthController::class, 'logout']);
@@ -191,6 +194,9 @@ Route::middleware(['auth:sanctum', 'role:admin'])->prefix('admin')->group(functi
     Route::patch('/subscriptions/{role}/{id}/revoke', [AdminPortalController::class, 'revokeSubscription'])->middleware('throttle:15,1');
     Route::get('/top-ups', [AdminPortalController::class, 'topUps']);
     Route::get('/cash-outs/pending', [WalletController::class, 'pendingCashOuts']);
+    Route::get('/password-reset-requests', [PasswordResetController::class, 'adminIndex']);
+    Route::post('/password-reset-requests/{passwordResetRequest}/issue-code', [PasswordResetController::class, 'adminIssueCode'])->middleware('throttle:20,1');
+    Route::post('/password-reset-requests/{passwordResetRequest}/reject', [PasswordResetController::class, 'adminReject'])->middleware('throttle:20,1');
 });
 
 Route::middleware(['auth:sanctum', 'not_suspended'])->prefix('wallet')->group(function () {

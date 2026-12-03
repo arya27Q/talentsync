@@ -17,10 +17,18 @@ class SubmitDeliverableRequest extends FormRequest
         return [
             'submission_format' => ['sometimes', 'in:link,file,note'],
             'deliverable_url' => ['nullable', 'url', 'max:2048'],
-            'deliverable_file' => ['sometimes', File::types(['zip', 'pdf', 'png', 'jpg', 'jpeg', 'webp'])->max(10 * 1024)],
+            'deliverable_file' => ['sometimes', File::types(['pdf'])->max(10 * 1024)],
             'submission_notes' => ['nullable', 'string', 'max:5000'],
             'attachment_links' => ['sometimes', 'array'],
             'attachment_links.*' => ['string', 'max:2048'],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'deliverable_file.mimes' => 'Format berkas hasil kerja wajib berupa PDF.',
+            'deliverable_file.max' => 'Ukuran berkas hasil kerja maksimal 10 MB.',
         ];
     }
 

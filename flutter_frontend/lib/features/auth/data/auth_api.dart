@@ -289,6 +289,45 @@ class AuthApi {
         'Sesi perangkat lain dikeluarkan.';
   }
 
+  Future<Map<String, dynamic>> requestPasswordReset({
+    required String identifier,
+    required String role,
+    String? reason,
+  }) async {
+    final response = await _client.post(
+      '/auth/password-reset/request',
+      authenticated: false,
+      body: {
+        'identifier': identifier.trim(),
+        'role': role,
+        if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
+      },
+    );
+    return response;
+  }
+
+  Future<String> confirmPasswordReset({
+    required String identifier,
+    required String role,
+    required String code,
+    required String password,
+    required String passwordConfirmation,
+  }) async {
+    final response = await _client.post(
+      '/auth/password-reset/confirm',
+      authenticated: false,
+      body: {
+        'identifier': identifier.trim(),
+        'role': role,
+        'code': code.trim(),
+        'password': password,
+        'password_confirmation': passwordConfirmation,
+      },
+    );
+    return (response['message'] as String?) ??
+        'Kata sandi berhasil diperbarui. Silakan masuk dengan kata sandi baru.';
+  }
+
   Future<void> logout() async {
     try {
       await _client.post('/auth/logout');

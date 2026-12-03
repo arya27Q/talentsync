@@ -127,6 +127,7 @@ class _MsmeCreateTaskWizardScreenState
                 const SizedBox(height: 6),
                 TextField(
                   controller: titleController,
+                  maxLength: 80,
                   decoration: InputDecoration(
                     hintText: 'Contoh: Video Reels Menu Resto',
                     hintStyle: const TextStyle(
@@ -240,6 +241,7 @@ class _MsmeCreateTaskWizardScreenState
                   const SizedBox(height: 8),
                   TextField(
                     controller: customCategoryController,
+                    maxLength: 30,
                     style: const TextStyle(
                       fontSize: 13,
                       color: AppColors.darkSlate,

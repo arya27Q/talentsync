@@ -401,6 +401,47 @@ class AdminApi {
     );
   }
 
+  Future<Map<String, dynamic>> passwordResetRequests({
+    String status = 'all',
+    String search = '',
+  }) async {
+    final res = await _client.get(
+      '/admin/password-reset-requests',
+      query: {
+        if (status != 'all') 'status': status,
+        if (search.trim().isNotEmpty) 'search': search.trim(),
+      },
+    );
+    return (res['data'] as Map<String, dynamic>?) ?? const {};
+  }
+
+  Future<Map<String, dynamic>> issuePasswordResetCode(
+    int requestId, {
+    String? adminNotes,
+  }) async {
+    final res = await _client.post(
+      '/admin/password-reset-requests/$requestId/issue-code',
+      body: {
+        if (adminNotes != null && adminNotes.trim().isNotEmpty)
+          'admin_notes': adminNotes.trim(),
+      },
+    );
+    return (res['data'] as Map<String, dynamic>?) ?? const {};
+  }
+
+  Future<void> rejectPasswordReset(
+    int requestId, {
+    String? adminNotes,
+  }) async {
+    await _client.post(
+      '/admin/password-reset-requests/$requestId/reject',
+      body: {
+        if (adminNotes != null && adminNotes.trim().isNotEmpty)
+          'admin_notes': adminNotes.trim(),
+      },
+    );
+  }
+
   Future<Map<String, dynamic>> exportCsv(String resource) async {
     final res = await _client.get('/admin/export/$resource');
     return (res['data'] as Map<String, dynamic>?) ?? const {};

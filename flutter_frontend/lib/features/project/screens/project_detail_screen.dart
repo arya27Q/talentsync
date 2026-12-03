@@ -228,8 +228,13 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                     const SizedBox(height: 6),
                     TextFormField(
                       controller: titleController,
+                      maxLength: 80,
                       decoration: InputDecoration(
                         hintText: 'Contoh: Desain Logo & Feed Instagram',
+                        counterStyle: const TextStyle(
+                          fontSize: 11,
+                          color: AppColors.secondarySlate,
+                        ),
                         filled: true,
                         fillColor: const Color(0xFFF8FAFC),
                         contentPadding: const EdgeInsets.symmetric(
@@ -347,6 +352,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                     ),
                     const SizedBox(height: 16),
                     Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Expanded(
                           child: Column(
@@ -417,7 +423,13 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                               const SizedBox(height: 6),
                               TextFormField(
                                 controller: durationController,
+                                maxLength: 24,
                                 decoration: InputDecoration(
+                                  hintText: 'Contoh: 14 Hari',
+                                  counterStyle: const TextStyle(
+                                    fontSize: 11,
+                                    color: AppColors.secondarySlate,
+                                  ),
                                   prefixIcon: const Icon(
                                     Icons.schedule_rounded,
                                     color: AppColors.secondarySlate,
@@ -468,6 +480,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                     TextFormField(
                       controller: descController,
                       maxLines: 4,
+                      maxLength: 1000,
                       decoration: InputDecoration(
                         hintText: 'Tuliskan rincian kebutuhan pekerjaan...',
                         filled: true,
