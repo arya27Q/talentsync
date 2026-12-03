@@ -258,6 +258,10 @@ class AuthApi {
     );
     final data = response['data'] as Map<String, dynamic>;
     final user = data['user'] as Map<String, dynamic>;
+    final token = data['token'] as String?;
+    if (token != null && token.isNotEmpty) {
+      await _client.saveSession(token: token, user: user);
+    }
     return user;
   }
 

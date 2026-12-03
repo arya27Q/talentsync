@@ -27,6 +27,8 @@ class _MsmePostingsScreenState extends State<MsmePostingsScreen> {
   late final MsmeApi _msmeApi = widget.msmeApi ?? MsmeApi.instance;
   int _selectedTabIndex = 0; // 0: Rekrut, 1: Berjalan, 2: Selesai
   List<Map<String, dynamic>> _apiProjects = [];
+  bool _isLoading = true;
+  int _slotsMax = 2;
 
   @override
   void initState() {
@@ -37,12 +39,26 @@ class _MsmePostingsScreenState extends State<MsmePostingsScreen> {
   Future<void> _loadProjects() async {
     try {
       final list = await _msmeApi.getMyProjects();
+      int resolvedSlotsMax = _slotsMax;
+      try {
+        final sub = await _msmeApi.getSubscription();
+        final maxFromApi = (sub['slots_max'] as num?)?.toInt();
+        if (maxFromApi != null && maxFromApi > 0) {
+          resolvedSlotsMax = maxFromApi;
+        }
+      } catch (_) {}
       if (mounted) {
         setState(() {
           _apiProjects = list;
+          _slotsMax = resolvedSlotsMax;
+          _isLoading = false;
         });
       }
-    } catch (_) {}
+    } catch (_) {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
+    }
   }
 
   Future<void> _openReviewApplicants({int? projectId, String? projectTitle}) async {
@@ -78,9 +94,9 @@ class _MsmePostingsScreenState extends State<MsmePostingsScreen> {
         _apiProjects.where((p) => p['status'] == 'completed').toList();
 
     final tabs = [
-      'Rekrut (${_apiProjects.isNotEmpty ? openProjects.length : 1})',
-      'Berjalan (${_apiProjects.isNotEmpty ? inProgressProjects.length : 1})',
-      'Selesai (${_apiProjects.isNotEmpty ? completedProjects.length : 1})',
+      'Rekrut (${openProjects.length})',
+      'Berjalan (${inProgressProjects.length})',
+      'Selesai (${completedProjects.length})',
     ];
 
     return Scaffold(
@@ -107,7 +123,7 @@ class _MsmePostingsScreenState extends State<MsmePostingsScreen> {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      'Slot aktif ${_apiProjects.isNotEmpty ? '${openProjects.length + inProgressProjects.length}/2' : '2/2'}',
+                      'Slot aktif ${openProjects.length + inProgressProjects.length}/$_slotsMax',
                       style: const TextStyle(
                         fontSize: 13,
                         color: AppColors.secondarySlate,
@@ -248,49 +264,59 @@ class _MsmePostingsScreenState extends State<MsmePostingsScreen> {
                         ),
                       ],
                     ),
-                    if (_selectedTabIndex == 0) ...[
+                    if (_isLoading && _apiProjects.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 48),
+                        child: Center(
+                          child: CircularProgressIndicator(
+                            color: AppColors.primaryNavy,
+                          ),
+                        ),
+                      )
+                    else if (_selectedTabIndex == 0) ...[
                       // Tab 0: Rekrut
                       for (final p in openProjects)
                         _buildApiProjectCard(context, p),
-                      if (openProjects.isEmpty && _apiProjects.isEmpty)
-                        _buildRecruitingCard(context),
-                      if (openProjects.isEmpty && _apiProjects.isNotEmpty)
+                      if (openProjects.isEmpty)
                         _buildEmptyTabState(
-                          title: 'Belum Ada Tugas di Tahap Rekrut',
+                          title: 'Belum Ada Postingan Tugas',
                           message:
-                              'Buat postingan tugas baru untuk mulai menerima pelamar mahasiswa.',
+                              'Buat postingan tugas baru untuk mulai menerima lamaran dari mahasiswa.',
+                          actionLabel: 'Buat Postingan Tugas',
+                          onAction: widget.onCreatePosting,
                         ),
                     ] else if (_selectedTabIndex == 1) ...[
                       // Tab 1: Berjalan
                       for (final p in inProgressProjects)
                         _buildApiOngoingCard(context, p),
-                      if (inProgressProjects.isEmpty && _apiProjects.isEmpty)
-                        _buildOngoingCard(context),
-                      if (inProgressProjects.isEmpty && _apiProjects.isNotEmpty)
+                      if (inProgressProjects.isEmpty)
                         _buildEmptyTabState(
                           title: 'Belum Ada Tugas yang Sedang Berjalan',
-                          message:
-                              'Tugas yang baru kamu buat berada di tab Rekrut menunggu lamaran mahasiswa.',
-                          actionLabel:
-                              'Buka Tab Rekrut (${openProjects.length})',
-                          onAction: () =>
-                              setState(() => _selectedTabIndex = 0),
+                          message: openProjects.isNotEmpty
+                              ? 'Tugas yang baru kamu buat berada di tab Rekrut menunggu penerimaan pelamar mahasiswa.'
+                              : 'Terima pelamar mahasiswa pada tugas aktifmu agar proyek mulai berjalan.',
+                          actionLabel: openProjects.isNotEmpty
+                              ? 'Buka Tab Rekrut (${openProjects.length})'
+                              : 'Buat Postingan Tugas',
+                          onAction: openProjects.isNotEmpty
+                              ? () => setState(() => _selectedTabIndex = 0)
+                              : widget.onCreatePosting,
                         ),
                     ] else ...[
                       // Tab 2: Selesai
                       for (final p in completedProjects)
                         _buildApiCompletedCard(context, p),
-                      if (completedProjects.isEmpty && _apiProjects.isEmpty)
-                        _buildCompletedCard(context),
-                      if (completedProjects.isEmpty && _apiProjects.isNotEmpty)
+                      if (completedProjects.isEmpty)
                         _buildEmptyTabState(
                           title: 'Belum Ada Tugas yang Selesai',
                           message:
-                              'Tugas "${openProjects.isNotEmpty ? openProjects.first['title'] : 'Tugas baru'}" sedang aktif di tab Rekrut.',
-                          actionLabel:
-                              'Buka Tab Rekrut (${openProjects.length})',
-                          onAction: () =>
-                              setState(() => _selectedTabIndex = 0),
+                              'Tugas yang hasilnya sudah kamu validasi dan cairkan imbalannya akan tampil di sini.',
+                          actionLabel: openProjects.isNotEmpty
+                              ? 'Buka Tab Rekrut (${openProjects.length})'
+                              : null,
+                          onAction: openProjects.isNotEmpty
+                              ? () => setState(() => _selectedTabIndex = 0)
+                              : null,
                         ),
                     ],
                   ],
@@ -1139,735 +1165,6 @@ class _MsmePostingsScreenState extends State<MsmePostingsScreen> {
     );
   }
 
-  // Tab 0 Card
-  Widget _buildRecruitingCard(BuildContext context) => Container(
-    width: double.infinity,
-    padding: const EdgeInsets.all(18),
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(24),
-      border: Border.all(color: AppColors.borderSlate),
-      boxShadow: [
-        BoxShadow(
-          color: const Color(0xFF0F172A).withValues(alpha: 0.04),
-          blurRadius: 14,
-          offset: const Offset(0, 5),
-        ),
-      ],
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        InkWell(
-          onTap: () => _openProjectDetail(),
-          borderRadius: BorderRadius.circular(16),
-          child: Row(
-            children: [
-              Container(
-                width: 52,
-                height: 52,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFE2E8F0),
-                  borderRadius: BorderRadius.circular(16),
-                  image: const DecorationImage(
-                    image: NetworkImage(
-                      'https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?auto=format&fit=crop&w=150&q=80',
-                    ),
-                    fit: BoxFit.cover,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 14),
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Aplikasi Menu & Pre-order Kopi',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.darkSlate,
-                      ),
-                    ),
-                    SizedBox(height: 3),
-                    Text(
-                      'Diposting 2 hari lalu · Hybrid',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: AppColors.secondarySlate,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-
-        const SizedBox(height: 14),
-
-        // Tag Chips
-        Wrap(
-          spacing: 8,
-          runSpacing: 6,
-          children: [
-            _buildTagChip(
-              'Mobile',
-              const Color(0xFFEFF6FF),
-              AppColors.primaryNavy,
-            ),
-            _buildTcTagChip('380 TC'),
-            _buildTagChip(
-              '1 Bulan',
-              const Color(0xFFF1F5F9),
-              const Color(0xFF475569),
-            ),
-          ],
-        ),
-
-        const SizedBox(height: 14),
-
-        // Applicant Box
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          decoration: BoxDecoration(
-            color: const Color(0xFFF8FAFC),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: const Color(0xFFE2E8F0)),
-          ),
-          child: Row(
-            children: [
-              SizedBox(
-                width: 58,
-                height: 28,
-                child: Stack(
-                  children: [
-                    _buildApplicantDot('RH', const Color(0xFF9A3412), 30),
-                    _buildApplicantDot('DL', const Color(0xFF0D9488), 15),
-                    _buildApplicantDot('AR', AppColors.primaryNavy, 0),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 10),
-              RichText(
-                text: const TextSpan(
-                  text: '3 pelamar · ',
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    color: AppColors.darkSlate,
-                    fontWeight: FontWeight.w500,
-                  ),
-                  children: [
-                    TextSpan(
-                      text: '2 baru',
-                      style: TextStyle(
-                        color: AppColors.primaryNavy,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-
-        const SizedBox(height: 16),
-
-        // Action Buttons Row: Detail Tugas & Pelamar
-        Row(
-          children: [
-            Expanded(
-              child: SizedBox(
-                height: 46,
-                child: OutlinedButton.icon(
-                  onPressed: () => _openProjectDetail(),
-                  icon: const Icon(
-                    Icons.description_rounded,
-                    size: 16,
-                    color: AppColors.primaryNavy,
-                  ),
-                  label: const Text(
-                    'Detail Tugas',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.primaryNavy,
-                    ),
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    side: const BorderSide(
-                      color: AppColors.primaryNavy,
-                      width: 1.2,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Container(
-                height: 46,
-                decoration: BoxDecoration(
-                  color: AppColors.primaryNavy,
-                  borderRadius: BorderRadius.circular(14),
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppColors.primaryNavy.withValues(alpha: 0.22),
-                      blurRadius: 8,
-                      offset: const Offset(0, 3),
-                    ),
-                  ],
-                ),
-                child: Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    onTap: _openReviewApplicants,
-                    borderRadius: BorderRadius.circular(14),
-                    child: const Center(
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            Icons.people_alt_rounded,
-                            color: Colors.white,
-                            size: 16,
-                          ),
-                          SizedBox(width: 6),
-                          Text(
-                            'Pelamar (3)',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 13,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ],
-    ),
-  );
-
-  // Tab 1 Card: Berjalan (1) - Sesuai gambar 1
-  Widget _buildOngoingCard(BuildContext context) => Container(
-    width: double.infinity,
-    padding: const EdgeInsets.all(18),
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(24),
-      border: Border.all(color: AppColors.borderSlate),
-      boxShadow: [
-        BoxShadow(
-          color: const Color(0xFF0F172A).withValues(alpha: 0.04),
-          blurRadius: 14,
-          offset: const Offset(0, 5),
-        ),
-      ],
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        InkWell(
-          onTap: () => _openProjectDetail(),
-          borderRadius: BorderRadius.circular(16),
-          child: Row(
-            children: [
-              Container(
-                width: 52,
-                height: 52,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFE2E8F0),
-                  borderRadius: BorderRadius.circular(16),
-                  image: const DecorationImage(
-                    image: NetworkImage(
-                      'https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb?auto=format&fit=crop&w=150&q=80',
-                    ),
-                    fit: BoxFit.cover,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 14),
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Desain Menu Board & Feed Instagram',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.darkSlate,
-                      ),
-                    ),
-                    SizedBox(height: 3),
-                    Text(
-                      'Diposting 3 minggu lalu · Remote',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: AppColors.secondarySlate,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-
-        const SizedBox(height: 14),
-
-        // Tag Chips
-        Wrap(
-          spacing: 8,
-          runSpacing: 6,
-          children: [
-            _buildTagChip(
-              'UI/UX Design',
-              const Color(0xFFEFF6FF),
-              AppColors.primaryNavy,
-            ),
-            _buildTcTagChip('120 TC'),
-            _buildTagChip(
-              '3 Minggu',
-              const Color(0xFFF1F5F9),
-              const Color(0xFF475569),
-            ),
-          ],
-        ),
-
-        const SizedBox(height: 14),
-
-        // Student assigned row
-        Row(
-          children: [
-            Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                color: const Color(0xFFC2410C),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: const Center(
-                child: Text(
-                  'SP',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 13,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
-            const Expanded(
-              child: Text(
-                'Salsa Putri · UNESA',
-                style: TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.darkSlate,
-                ),
-              ),
-            ),
-            const Text(
-              'Tahap 1/3',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.bold,
-                color: AppColors.darkSlate,
-              ),
-            ),
-          ],
-        ),
-
-        const SizedBox(height: 12),
-
-        // Progress bar
-        ClipRRect(
-          borderRadius: BorderRadius.circular(4),
-          child: const LinearProgressIndicator(
-            value: 0.33,
-            minHeight: 6,
-            backgroundColor: Color(0xFFE2E8F0),
-            valueColor: AlwaysStoppedAnimation<Color>(AppColors.primaryNavy),
-          ),
-        ),
-
-        const SizedBox(height: 8),
-
-        // Escrow text
-        const Text(
-          'Cair 35 TC · terkunci di escrow 85 TC',
-          style: TextStyle(fontSize: 12, color: AppColors.secondarySlate),
-        ),
-
-        const SizedBox(height: 14),
-
-        // Amber notification banner
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: BoxDecoration(
-            color: const Color(0xFFFFFBEB),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: const Color(0xFFFDE68A)),
-          ),
-          child: const Row(
-            children: [
-              Icon(
-                Icons.rate_review_rounded,
-                color: Color(0xFFB45309),
-                size: 18,
-              ),
-              SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Hasil tahap 2 menunggu tinjauanmu',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFFB45309),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-
-        const SizedBox(height: 16),
-
-        // Action Buttons Row
-        Row(
-          children: [
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: AppColors.borderSlate),
-              ),
-              child: IconButton(
-                padding: EdgeInsets.zero,
-                tooltip: 'Kirim pesan ke mahasiswa',
-                onPressed: () {
-                  Navigator.push<void>(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => const MsmeChatScreen(),
-                    ),
-                  );
-                },
-                icon: const Icon(
-                  Icons.chat_bubble_outline_rounded,
-                  color: AppColors.darkSlate,
-                  size: 20,
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: AppColors.borderSlate),
-              ),
-              child: IconButton(
-                padding: EdgeInsets.zero,
-                tooltip: 'Sinkronisasi status',
-                onPressed: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Tahapan pengerjaan berhasil diperbarui.'),
-                      behavior: SnackBarBehavior.floating,
-                    ),
-                  );
-                },
-                icon: const Icon(
-                  Icons.sync_rounded,
-                  color: AppColors.darkSlate,
-                  size: 20,
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Container(
-                height: 44,
-                decoration: BoxDecoration(
-                  color: AppColors.primaryNavy,
-                  borderRadius: BorderRadius.circular(14),
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppColors.primaryNavy.withValues(alpha: 0.25),
-                      blurRadius: 10,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
-                ),
-                child: Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    onTap: () {
-                      Navigator.push<void>(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) =>
-                              const MsmeReviewSubmissionScreen(),
-                        ),
-                      );
-                    },
-                    borderRadius: BorderRadius.circular(14),
-                    child: const Center(
-                      child: Text(
-                        'Tinjau Hasil',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 14,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ],
-    ),
-  );
-
-  // Tab 2 Card: Selesai (1) - Sesuai gambar 2
-  Widget _buildCompletedCard(BuildContext context) => Container(
-    width: double.infinity,
-    padding: const EdgeInsets.all(18),
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(24),
-      border: Border.all(color: AppColors.borderSlate),
-      boxShadow: [
-        BoxShadow(
-          color: const Color(0xFF0F172A).withValues(alpha: 0.04),
-          blurRadius: 14,
-          offset: const Offset(0, 5),
-        ),
-      ],
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        InkWell(
-          onTap: () => _openProjectDetail(),
-          borderRadius: BorderRadius.circular(16),
-          child: Row(
-            children: [
-              Container(
-                width: 52,
-                height: 52,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFE2E8F0),
-                  borderRadius: BorderRadius.circular(16),
-                  image: const DecorationImage(
-                    image: NetworkImage(
-                      'https://images.unsplash.com/photo-1517256064527-09c73fc73e38?auto=format&fit=crop&w=150&q=80',
-                    ),
-                    fit: BoxFit.cover,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 14),
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Foto Produk Menu Musim Hujan',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.darkSlate,
-                      ),
-                    ),
-                    SizedBox(height: 3),
-                    Text(
-                      'Diposting 1 bulan lalu · On-site',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: AppColors.secondarySlate,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-
-        const SizedBox(height: 14),
-
-        // Tag Chips
-        Wrap(
-          spacing: 8,
-          runSpacing: 6,
-          children: [
-            _buildTagChip(
-              'Desain',
-              const Color(0xFFEFF6FF),
-              AppColors.primaryNavy,
-            ),
-            _buildTcTagChip('60 TC'),
-            _buildTagChip(
-              '5 Hari',
-              const Color(0xFFF1F5F9),
-              const Color(0xFF475569),
-            ),
-          ],
-        ),
-
-        const SizedBox(height: 14),
-
-        // Worker & Rating Box
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          decoration: BoxDecoration(
-            color: const Color(0xFFF8FAFC),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: const Color(0xFFE2E8F0)),
-          ),
-          child: Row(
-            children: [
-              const Text(
-                'Dikerjakan Bima Saputra',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.darkSlate,
-                ),
-              ),
-              const Spacer(),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: List.generate(
-                  5,
-                  (index) => const Icon(
-                    Icons.star_rounded,
-                    color: Color(0xFFF59E0B),
-                    size: 18,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-
-        const SizedBox(height: 16),
-
-        // Action Buttons
-        Row(
-          children: [
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: AppColors.borderSlate),
-              ),
-              child: IconButton(
-                padding: EdgeInsets.zero,
-                tooltip: 'Kirim pesan ke mahasiswa',
-                onPressed: () {
-                  Navigator.push<void>(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) =>
-                          const MsmeChatScreen(studentName: 'Bima Saputra'),
-                    ),
-                  );
-                },
-                icon: const Icon(
-                  Icons.chat_bubble_outline_rounded,
-                  color: AppColors.darkSlate,
-                  size: 20,
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Container(
-                height: 44,
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: AppColors.borderSlate),
-                ),
-                child: Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    onTap: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Fitur perpanjang kolaborasi memerlukan penambahan kuota slot.',
-                          ),
-                          behavior: SnackBarBehavior.floating,
-                        ),
-                      );
-                    },
-                    borderRadius: BorderRadius.circular(14),
-                    child: const Center(
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            Icons.sync_rounded,
-                            color: AppColors.primaryNavy,
-                            size: 18,
-                          ),
-                          SizedBox(width: 8),
-                          Text(
-                            'Perpanjang Kolaborasi',
-                            style: TextStyle(
-                              color: AppColors.darkSlate,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 13,
-                            ),
-                          ),
-                          SizedBox(width: 6),
-                          Icon(
-                            Icons.lock_outline_rounded,
-                            color: Color(0xFFB45309),
-                            size: 16,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ],
-    ),
-  );
-
   Widget _buildTagChip(String label, Color bg, Color textColor) => ConstrainedBox(
     constraints: const BoxConstraints(maxWidth: 165),
     child: Container(
@@ -1913,26 +1210,4 @@ class _MsmePostingsScreenState extends State<MsmePostingsScreen> {
     ),
   );
 
-  Widget _buildApplicantDot(String text, Color bg, double left) => Positioned(
-    left: left,
-    child: Container(
-      width: 26,
-      height: 26,
-      decoration: BoxDecoration(
-        color: bg,
-        shape: BoxShape.circle,
-        border: Border.all(color: Colors.white, width: 1.5),
-      ),
-      child: Center(
-        child: Text(
-          text,
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 9,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-      ),
-    ),
-  );
 }

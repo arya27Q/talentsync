@@ -289,13 +289,13 @@ class _MentorRegisterScreenState extends State<MentorRegisterScreen> {
         context,
         title: 'Pendaftaran Berhasil!',
         message:
-            'Pendaftaran akun mentor telah berhasil. Silakan masuk menggunakan akun Anda untuk mulai membimbing mahasiswa.',
-        buttonText: 'Masuk Sekarang',
+            'Pendaftaran akun Peer Mentor telah berhasil. Selamat datang di Beranda Mentor TalentSync.',
+        buttonText: 'Buka Beranda',
       );
       if (!mounted) return;
       Navigator.pushNamedAndRemoveUntil(
         context,
-        AppRoutes.mentorAuth,
+        AppRoutes.mentorDashboard,
         (route) => false,
       );
     } on ApiException catch (error) {
