@@ -48,6 +48,12 @@ fi
 echo "[entrypoint] Running database migrations..."
 php artisan migrate --force
 
+# Opt-in one-shot fresh database reset (preserves roles + admin@talentsync.id)
+if [ "${RUN_FRESH_RESET_ON_BOOT:-false}" = "true" ]; then
+  echo "[entrypoint] RUN_FRESH_RESET_ON_BOOT=true -> resetting operational tables..."
+  php artisan talentsync:reset-fresh --force
+fi
+
 # Optionally seed initial demo data once when database is empty
 if [ "${SEED_DEMO_ON_BOOT:-false}" = "true" ]; then
   USER_COUNT="$(php -r '
