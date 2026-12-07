@@ -300,6 +300,10 @@ class _MentorChatScreenState extends State<MentorChatScreen> {
                           final isMe =
                               (msg['sender_id'] as num?)?.toInt() ==
                               _currentUserId;
+                          final messageText = (msg['message'] as String?) ?? '';
+                          final isAssignmentNotice =
+                              messageText.startsWith('[Tugas Baru]') ||
+                              messageText.startsWith('[Penilaian Tugas]');
                           final attachment = ApiClient.resolveMediaUrl(
                             msg['attachment_url'] as String?,
                           );
@@ -334,6 +338,52 @@ class _MentorChatScreenState extends State<MentorChatScreen> {
                                         fontSize: 13.5,
                                       ),
                                     ),
+                                  if (isAssignmentNotice &&
+                                      _resolvedEnrollmentId != null) ...[
+                                    const SizedBox(height: 8),
+                                    SizedBox(
+                                      width: double.infinity,
+                                      child: FilledButton.icon(
+                                        style: FilledButton.styleFrom(
+                                          backgroundColor: isMe
+                                              ? Colors.white
+                                              : AppColors.primaryNavy,
+                                          foregroundColor: isMe
+                                              ? AppColors.primaryNavy
+                                              : Colors.white,
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                            vertical: 8,
+                                          ),
+                                          visualDensity: VisualDensity.compact,
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius: BorderRadius.circular(
+                                              10,
+                                            ),
+                                          ),
+                                        ),
+                                        onPressed: () => Navigator.pushNamed(
+                                          context,
+                                          AppRoutes.ruangBelajar,
+                                          arguments: MentoringEnrollmentArgs(
+                                            enrollmentId: _resolvedEnrollmentId,
+                                            initialTab: 1,
+                                          ),
+                                        ),
+                                        icon: const Icon(
+                                          Icons.assignment_rounded,
+                                          size: 16,
+                                        ),
+                                        label: const Text(
+                                          'Buka Tab Tugas',
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                   if (attachment != null)
                                     GestureDetector(
                                       onTap: () async {

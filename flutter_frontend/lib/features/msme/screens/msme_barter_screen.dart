@@ -327,8 +327,8 @@ class _MsmeBarterScreenState extends State<MsmeBarterScreen> {
                     ),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: RichText(
-                        text: const TextSpan(
+                      child: const Text.rich(
+                        TextSpan(
                           text: 'Tukar voucher produk jadi TimeCoin. ',
                           style: TextStyle(
                             fontSize: 13,

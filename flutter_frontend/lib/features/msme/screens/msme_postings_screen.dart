@@ -524,8 +524,8 @@ class _MsmePostingsScreenState extends State<MsmePostingsScreen> {
                   size: 20,
                 ),
                 const SizedBox(width: 10),
-                RichText(
-                  text: TextSpan(
+                Text.rich(
+                  TextSpan(
                     text: '$applicantsCount pelamar · ',
                     style: const TextStyle(
                       fontSize: 12.5,

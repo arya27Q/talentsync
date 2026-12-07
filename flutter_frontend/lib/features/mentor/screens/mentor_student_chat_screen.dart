@@ -154,6 +154,101 @@ class _MentorStudentChatScreenState extends State<MentorStudentChatScreen> {
     linkController.dispose();
   }
 
+  Future<void> _giveAssignment() async {
+    final classId = widget.student.classId;
+    if (classId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Tugas hanya dapat dibuat untuk kelas mentoring aktif.'),
+        ),
+      );
+      return;
+    }
+
+    final titleController = TextEditingController();
+    final descController = TextEditingController();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: const Text(
+          'Beri Tugas ke Murid',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: titleController,
+              maxLength: 120,
+              decoration: const InputDecoration(
+                labelText: 'Judul tugas',
+                hintText: 'Contoh: Audit UI halaman keranjang',
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: descController,
+              maxLength: 500,
+              maxLines: 3,
+              decoration: const InputDecoration(
+                labelText: 'Instruksi singkat (opsional)',
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.primaryNavy,
+            ),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Kirim Tugas'),
+          ),
+        ],
+      ),
+    );
+
+    final title = titleController.text.trim();
+    final desc = descController.text.trim();
+    titleController.dispose();
+    descController.dispose();
+
+    if (confirmed != true || !mounted) return;
+    if (title.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Judul tugas tidak boleh kosong.')),
+      );
+      return;
+    }
+
+    setState(() => _sending = true);
+    try {
+      await MentorApi.instance.createAssignment(classId, {
+        'title': title,
+        if (desc.isNotEmpty) 'description': desc,
+      });
+      await _loadMessages();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Tugas berhasil dikirim ke Chat & Ruang Belajar murid.'),
+        ),
+      );
+    } on ApiException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error.message)));
+      }
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: const Color(0xFFF8FAFC),
@@ -455,6 +550,29 @@ class _MentorStudentChatScreenState extends State<MentorStudentChatScreen> {
                           child: const Icon(
                             Icons.attach_file_rounded,
                             color: AppColors.darkSlate,
+                            size: 22,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Semantics(
+                      button: true,
+                      label: 'Beri tugas',
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(24),
+                        onTap: _sending ? null : _giveAssignment,
+                        child: Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFEFF6FF),
+                            borderRadius: BorderRadius.circular(24),
+                          ),
+                          alignment: Alignment.center,
+                          child: const Icon(
+                            Icons.add_task_rounded,
+                            color: AppColors.primaryNavy,
                             size: 22,
                           ),
                         ),

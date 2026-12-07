@@ -461,6 +461,130 @@ class MentoringWorkflowTest extends TestCase
             ->assertJsonPath('data.0.id', $webMentor->id);
     }
 
+    public function test_mentoring_multi_format_assignment_submission_and_mentor_student_overview(): void
+    {
+        Storage::fake('public');
+
+        $student = $this->userWithRole('student');
+        $mentor = $this->userWithRole('mentor');
+        $msme = $this->userWithRole('msme');
+        $outsider = $this->userWithRole('mentor');
+
+        $class = MentoringClass::create([
+            'mentor_id' => $mentor->id,
+            'topic' => 'Audit Bisnis & UI UMKM',
+            'scheduled_time' => now()->addDay(),
+            'duration_minutes' => 60,
+            'price_tc' => 30,
+            'capacity' => 5,
+            'status' => 'open',
+        ]);
+        $enrollment = MentoringEnrollment::create([
+            'class_id' => $class->id,
+            'student_id' => $student->id,
+            'paid_tc' => 30,
+            'status' => 'accepted',
+        ]);
+
+        // Mentor creates material (PDF) + 2 assignments
+        $pdfMaterial = UploadedFile::fake()->create('modul-audit.pdf', 120, 'application/pdf');
+        $this->actingAs($mentor, 'sanctum')
+            ->post("/api/mentoring/mentor/classes/{$class->id}/materials", [
+                'title' => 'Modul Audit Operasional UMKM',
+                'kind' => 'pdf',
+                'material_file' => $pdfMaterial,
+            ], ['Accept' => 'application/json'])
+            ->assertCreated();
+
+        $taskPdf = $this->actingAs($mentor, 'sanctum')
+            ->postJson("/api/mentoring/mentor/classes/{$class->id}/assignments", [
+                'title' => 'Laporan Analisis PDF',
+                'description' => 'Unggah laporan hasil observasi UMKM dalam PDF.',
+            ])
+            ->assertCreated()
+            ->json('data.id');
+
+        $taskNote = $this->actingAs($mentor, 'sanctum')
+            ->postJson("/api/mentoring/mentor/classes/{$class->id}/assignments", [
+                'title' => 'Ringkasan Strategi Copywriting',
+            ])
+            ->assertCreated()
+            ->json('data.id');
+
+        // Reject non-PDF file upload
+        $badFile = UploadedFile::fake()->create('laporan.docx', 50, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+        $this->actingAs($student, 'sanctum')
+            ->post("/api/mentoring/assignments/{$taskPdf}/submissions", [
+                'submission_format' => 'file',
+                'deliverable_file' => $badFile,
+            ], ['Accept' => 'application/json'])
+            ->assertUnprocessable();
+
+        // Accept valid PDF upload
+        $goodPdf = UploadedFile::fake()->create('hasil-observasi.pdf', 180, 'application/pdf');
+        $this->actingAs($student, 'sanctum')
+            ->post("/api/mentoring/assignments/{$taskPdf}/submissions", [
+                'submission_format' => 'file',
+                'deliverable_file' => $goodPdf,
+                'submission_notes' => 'Laporan lengkap observasi warung kopi.',
+            ], ['Accept' => 'application/json'])
+            ->assertCreated()
+            ->assertJsonPath('data.submission_format', 'file')
+            ->assertJsonPath('data.file_name', 'hasil-observasi.pdf');
+
+        // Accept note-only submission (non-coding fields)
+        $this->actingAs($student, 'sanctum')
+            ->postJson("/api/mentoring/assignments/{$taskNote}/submissions", [
+                'submission_format' => 'note',
+                'submission_notes' => 'Headline: Kopi Lokal Segar Tiap Pagi untuk Mahasiswa UNESA.',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.submission_format', 'note');
+
+        // Seed an accepted UMKM project & certificate for the student
+        $project = \App\Models\Project::create([
+            'msme_id' => $msme->id,
+            'code' => 'PRJ-TEST-901',
+            'title' => 'Aplikasi Kasir Kopi Ketintang',
+            'category' => 'App Development',
+            'description' => 'POS ringan untuk kedai kopi.',
+            'reward_tc' => 150,
+            'deadline' => now()->addDays(10)->toDateString(),
+            'status' => 'in_progress',
+        ]);
+        \App\Models\ProjectApplication::create([
+            'project_id' => $project->id,
+            'student_id' => $student->id,
+            'cover_letter' => 'Siap mengerjakan aplikasi kasir UMKM dengan tuntas.',
+            'status' => 'accepted',
+            'applied_at' => now(),
+        ]);
+        \App\Models\StudentCertificate::create([
+            'student_id' => $student->id,
+            'source_type' => 'project',
+            'certificate_code' => 'TS-TEST-001',
+            'title' => 'Sertifikat Proyek Kasir UMKM',
+            'issuer_name' => 'TalentSync',
+            'category_label' => 'Proyek UMKM',
+            'issued_at' => now(),
+        ]);
+
+        // Mentor fetches populated student-overview (Materi, Proyek, Sertifikat)
+        $this->actingAs($mentor, 'sanctum')
+            ->getJson("/api/mentoring/enrollments/{$enrollment->id}/student-overview")
+            ->assertOk()
+            ->assertJsonPath('data.summary.materials_count', 1)
+            ->assertJsonPath('data.summary.projects_count', 1)
+            ->assertJsonPath('data.summary.certificates_count', 1)
+            ->assertJsonPath('data.projects.0.title', 'Aplikasi Kasir Kopi Ketintang')
+            ->assertJsonPath('data.certificates.0.certificate_code', 'TS-TEST-001');
+
+        // Unrelated mentor is forbidden
+        $this->actingAs($outsider, 'sanctum')
+            ->getJson("/api/mentoring/enrollments/{$enrollment->id}/student-overview")
+            ->assertForbidden();
+    }
+
     private function userWithRole(string $role): User
     {
         return User::factory()->create([

@@ -1386,6 +1386,7 @@ class _RadarChartPainter extends CustomPainter {
         text: TextSpan(
           text: '${metrics[i]['label']}',
           style: const TextStyle(
+            fontFamily: 'Roboto',
             fontSize: 10.5,
             fontWeight: FontWeight.w600,
             color: AppColors.darkSlate,

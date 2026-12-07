@@ -8,7 +8,15 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class MentoringAssignmentSubmission extends Model
 {
     protected $fillable = [
-        'assignment_id', 'student_id', 'submission_notes', 'deliverable_url', 'score', 'feedback', 'status',
+        'assignment_id',
+        'student_id',
+        'submission_format',
+        'submission_notes',
+        'deliverable_url',
+        'file_name',
+        'score',
+        'feedback',
+        'status',
     ];
 
     public function assignment(): BelongsTo

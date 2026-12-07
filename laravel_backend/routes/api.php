@@ -131,6 +131,7 @@ Route::middleware(['auth:sanctum', 'not_suspended'])->prefix('mentoring')->group
     Route::get('/enrollments/{enrollment}', [MentoringEnrollmentController::class, 'show'])
         ->middleware('role:student|mentor');
     Route::get('/enrollments/{enrollment}/materials', [MentoringEnrollmentController::class, 'materials']);
+    Route::get('/enrollments/{enrollment}/student-overview', [MentoringEnrollmentController::class, 'studentOverview']);
     Route::patch('/enrollments/{enrollment}/action-items/{item}', [MentoringEnrollmentController::class, 'toggleActionItem'])
         ->middleware('role:student');
     Route::patch('/enrollments/{enrollment}/attendance', [MentoringEnrollmentController::class, 'attendance'])

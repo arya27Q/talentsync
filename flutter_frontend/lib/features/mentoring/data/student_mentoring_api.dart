@@ -84,19 +84,41 @@ class StudentMentoringApi {
 
   Future<Map<String, dynamic>> submitAssignment(
     int assignmentId, {
+    String submissionFormat = 'link',
     String? deliverableUrl,
     String? submissionNotes,
-  }) async =>
-      (await _client.post(
+    String? fileName,
+    Uint8List? fileBytes,
+  }) async {
+    if (fileName != null && fileBytes != null) {
+      return (await _client.postMultipart(
             '/mentoring/assignments/$assignmentId/submissions',
-            body: {
+            fields: {
+              'submission_format': submissionFormat,
               if (deliverableUrl != null && deliverableUrl.trim().isNotEmpty)
                 'deliverable_url': deliverableUrl.trim(),
               if (submissionNotes != null && submissionNotes.trim().isNotEmpty)
                 'submission_notes': submissionNotes.trim(),
             },
+            fileField: 'deliverable_file',
+            fileName: fileName,
+            fileBytes: fileBytes,
           ))['data']
           as Map<String, dynamic>;
+    }
+
+    return (await _client.post(
+          '/mentoring/assignments/$assignmentId/submissions',
+          body: {
+            'submission_format': submissionFormat,
+            if (deliverableUrl != null && deliverableUrl.trim().isNotEmpty)
+              'deliverable_url': deliverableUrl.trim(),
+            if (submissionNotes != null && submissionNotes.trim().isNotEmpty)
+              'submission_notes': submissionNotes.trim(),
+          },
+        ))['data']
+        as Map<String, dynamic>;
+  }
 
   Future<Map<String, dynamic>> toggleActionItem(
     int enrollmentId,

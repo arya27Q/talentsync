@@ -90,8 +90,8 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  RichText(
-                    text: TextSpan(
+                  Text.rich(
+                    TextSpan(
                       text: title,
                       style: const TextStyle(
                         fontSize: 16,

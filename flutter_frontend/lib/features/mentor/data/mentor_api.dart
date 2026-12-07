@@ -127,6 +127,56 @@ class MentorApi {
         ))['data'],
       );
 
+  Future<Map<String, dynamic>> studentOverview(int enrollmentId) async =>
+      ((await _client.get(
+                '/mentoring/enrollments/$enrollmentId/student-overview',
+              ))['data']
+              as Map<String, dynamic>?) ??
+          const <String, dynamic>{};
+
+  Future<Map<String, dynamic>> createMaterial(
+    int classId, {
+    required String title,
+    required String kind,
+    String? description,
+    String? metaLabel,
+    String? resourceUrl,
+    String? fileName,
+    Uint8List? fileBytes,
+  }) async {
+    if (fileName != null && fileBytes != null) {
+      return (await _client.postMultipart(
+            '/mentoring/mentor/classes/$classId/materials',
+            fields: {
+              'title': title,
+              'kind': kind,
+              if (description != null && description.trim().isNotEmpty)
+                'description': description.trim(),
+              if (metaLabel != null && metaLabel.trim().isNotEmpty)
+                'meta_label': metaLabel.trim(),
+            },
+            fileField: 'material_file',
+            fileName: fileName,
+            fileBytes: fileBytes,
+          ))['data']
+          as Map<String, dynamic>;
+    }
+    return (await _client.post(
+          '/mentoring/mentor/classes/$classId/materials',
+          body: {
+            'title': title,
+            'kind': kind,
+            if (description != null && description.trim().isNotEmpty)
+              'description': description.trim(),
+            if (metaLabel != null && metaLabel.trim().isNotEmpty)
+              'meta_label': metaLabel.trim(),
+            if (resourceUrl != null && resourceUrl.trim().isNotEmpty)
+              'resource_url': resourceUrl.trim(),
+          },
+        ))['data']
+        as Map<String, dynamic>;
+  }
+
   Future<void> reviewSubmission({
     required int submissionId,
     required int score,

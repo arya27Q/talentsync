@@ -1,8 +1,14 @@
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_frontend/core/constants/app_colors.dart';
+import 'package:flutter_frontend/core/network/api_client.dart';
 import 'package:flutter_frontend/core/network/api_exception.dart';
 import 'package:flutter_frontend/core/routes/app_routes.dart';
 import 'package:flutter_frontend/core/routes/student_route_args.dart';
+import 'package:flutter_frontend/core/utils/pdf_file_validator.dart';
+import 'package:flutter_frontend/core/widgets/app_status_dialog.dart';
 import 'package:flutter_frontend/features/mentoring/data/student_mentoring_api.dart';
 import 'package:flutter_frontend/features/portfolio/data/portfolio_api.dart';
 import 'package:flutter_frontend/features/project/data/project_api.dart';
@@ -158,17 +164,18 @@ class _RuangBelajarScreenState extends State<RuangBelajarScreen> {
 
   Future<void> _openResource(String? url) async {
     if (url == null || url.trim().isEmpty) {
-      _showSnack('Tautan materi belum tersedia.');
+      _showSnack('Tautan berkas belum tersedia.');
       return;
     }
-    final uri = Uri.tryParse(url.trim());
+    final resolved = ApiClient.resolveMediaUrl(url) ?? url.trim();
+    final uri = Uri.tryParse(resolved);
     if (uri == null) {
       _showSnack('Format tautan tidak valid.');
       return;
     }
     final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
     if (!launched && mounted) {
-      _showSnack('Tidak dapat membuka tautan materi.');
+      _showSnack('Tidak dapat membuka tautan berkas.');
     }
   }
 
@@ -189,149 +196,357 @@ class _RuangBelajarScreenState extends State<RuangBelajarScreen> {
 
     final urlController = TextEditingController();
     final notesController = TextEditingController();
+    int selectedFormatIndex = 0; // 0: Tautan, 1: Berkas PDF, 2: Catatan
+    String? pickedFileName;
+    Uint8List? pickedFileBytes;
 
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
-        child: Container(
-          padding: const EdgeInsets.all(24),
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-          ),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+    Widget buildFormatTab(
+      String label,
+      IconData icon,
+      int index,
+      StateSetter setModalState,
+    ) {
+      final selected = selectedFormatIndex == index;
+      return Expanded(
+        child: InkWell(
+          onTap: () => setModalState(() => selectedFormatIndex = index),
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 6),
+            decoration: BoxDecoration(
+              color: selected ? AppColors.primaryNavy : Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: selected ? AppColors.primaryNavy : AppColors.borderSlate,
+              ),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Center(
-                  child: Container(
-                    width: 44,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: AppColors.borderSlate,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
+                Icon(
+                  icon,
+                  size: 16,
+                  color: selected ? Colors.white : AppColors.secondarySlate,
                 ),
-                const SizedBox(height: 18),
-                const Text(
-                  'Kirim Tugas Mentoring',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.darkSlate,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  (assignment['title'] as String?) ?? 'Tugas',
-                  style: const TextStyle(
-                    fontSize: 13,
-                    color: AppColors.secondarySlate,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                const Text(
-                  'Tautan PR / Figma / Dokumen',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.darkSlate,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                TextField(
-                  controller: urlController,
-                  decoration: InputDecoration(
-                    hintText: 'https://github.com/username/repo/pull/1',
-                    filled: true,
-                    fillColor: AppColors.canvasWhite,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(
-                        color: AppColors.borderSlate,
-                      ),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(
-                        color: AppColors.borderSlate,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                const Text(
-                  'Catatan Pengumpulan',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.darkSlate,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                TextField(
-                  controller: notesController,
-                  maxLines: 3,
-                  decoration: InputDecoration(
-                    hintText:
-                        'Jelaskan ringkasan implementasi atau bagian yang butuh review...',
-                    filled: true,
-                    fillColor: AppColors.canvasWhite,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(
-                        color: AppColors.borderSlate,
-                      ),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(
-                        color: AppColors.borderSlate,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 20),
-                SizedBox(
-                  width: double.infinity,
-                  height: 48,
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primaryNavy,
-                      foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                    onPressed: _isSubmitting
-                        ? null
-                        : () async {
-                            final url = urlController.text.trim();
-                            final notes = notesController.text.trim();
-                            if (url.isEmpty && notes.isEmpty) {
-                              _showSnack(
-                                'Isi tautan hasil atau catatan pengumpulan.',
-                              );
-                              return;
-                            }
-                            Navigator.pop(ctx);
-                            await _submitAssignment(assignmentId, url, notes);
-                          },
-                    child: const Text(
-                      'Kirim Sekarang',
+                const SizedBox(width: 5),
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      label,
                       style: TextStyle(
+                        fontSize: 12.5,
                         fontWeight: FontWeight.bold,
-                        fontSize: 14,
+                        color: selected ? Colors.white : AppColors.darkSlate,
                       ),
                     ),
                   ),
                 ),
               ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => StatefulBuilder(
+        builder: (modalCtx, setModalState) => Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.of(modalCtx).viewInsets.bottom,
+          ),
+          child: Container(
+            padding: const EdgeInsets.all(24),
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 44,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: AppColors.borderSlate,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  const Text(
+                    'Kirim Tugas Mentoring',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.darkSlate,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    (assignment['title'] as String?) ?? 'Tugas',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: AppColors.secondarySlate,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  const Text(
+                    'Pilih Format Pengumpulan Sesuai Bidang',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.darkSlate,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      buildFormatTab(
+                        'Tautan',
+                        Icons.link_rounded,
+                        0,
+                        setModalState,
+                      ),
+                      const SizedBox(width: 8),
+                      buildFormatTab(
+                        'Berkas',
+                        Icons.picture_as_pdf_rounded,
+                        1,
+                        setModalState,
+                      ),
+                      const SizedBox(width: 8),
+                      buildFormatTab(
+                        'Catatan',
+                        Icons.notes_rounded,
+                        2,
+                        setModalState,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  if (selectedFormatIndex == 0) ...[
+                    const Text(
+                      'Tautan Hasil (GitHub / Figma / Canva / Google Drive / Video)',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.darkSlate,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    TextField(
+                      controller: urlController,
+                      keyboardType: TextInputType.url,
+                      decoration: InputDecoration(
+                        hintText:
+                            'https://github.com/... atau Figma / Google Drive',
+                        filled: true,
+                        fillColor: AppColors.canvasWhite,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: const BorderSide(
+                            color: AppColors.borderSlate,
+                          ),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: const BorderSide(
+                            color: AppColors.borderSlate,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                  ],
+                  if (selectedFormatIndex == 1) ...[
+                    const Text(
+                      'Unggah Dokumen / Laporan / Slide (Wajib PDF, Maks 10 MB)',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.darkSlate,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    InkWell(
+                      onTap: () async {
+                        final file = await FilePicker.pickFile(
+                          dialogTitle: 'Pilih Berkas Tugas (Wajib PDF)',
+                          type: FileType.custom,
+                          allowedExtensions: PdfFileValidator.allowedExtensions,
+                        );
+                        if (file == null) return;
+                        final bytes = await file.readAsBytes();
+                        final validationError = PdfFileValidator.validate(
+                          fileName: file.name,
+                          bytes: bytes,
+                          maxBytes: 10 * 1024 * 1024,
+                          documentLabel: 'Berkas tugas',
+                        );
+                        if (validationError != null) {
+                          if (modalCtx.mounted) {
+                            await AppStatusDialog.showError(
+                              modalCtx,
+                              title: 'Format Berkas Tidak Valid',
+                              message: validationError,
+                            );
+                          }
+                          return;
+                        }
+                        setModalState(() {
+                          pickedFileName = file.name;
+                          pickedFileBytes = bytes;
+                        });
+                      },
+                      borderRadius: BorderRadius.circular(12),
+                      child: Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: AppColors.canvasWhite,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: pickedFileBytes != null
+                                ? AppColors.primaryNavy
+                                : AppColors.borderSlate,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              pickedFileBytes != null
+                                  ? Icons.picture_as_pdf_rounded
+                                  : Icons.upload_file_rounded,
+                              color: AppColors.primaryNavy,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                pickedFileName ??
+                                    'Pilih berkas PDF (.pdf, Maks 10 MB)',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: pickedFileBytes != null
+                                      ? FontWeight.w600
+                                      : FontWeight.normal,
+                                  color: pickedFileBytes != null
+                                      ? AppColors.darkSlate
+                                      : AppColors.secondarySlate,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                  ],
+                  Text(
+                    selectedFormatIndex == 2
+                        ? 'Jawaban / Ringkasan Tugas'
+                        : 'Catatan Pengumpulan (Opsional)',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.darkSlate,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  TextField(
+                    controller: notesController,
+                    maxLines: selectedFormatIndex == 2 ? 5 : 3,
+                    decoration: InputDecoration(
+                      hintText: selectedFormatIndex == 2
+                          ? 'Tuliskan hasil analisis, copywriting, strategi, atau jawaban tugas Anda di sini...'
+                          : 'Jelaskan ringkasan implementasi atau bagian yang butuh review mentor...',
+                      filled: true,
+                      fillColor: AppColors.canvasWhite,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: const BorderSide(
+                          color: AppColors.borderSlate,
+                        ),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: const BorderSide(
+                          color: AppColors.borderSlate,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 48,
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primaryNavy,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      onPressed: _isSubmitting
+                          ? null
+                          : () async {
+                              final format = switch (selectedFormatIndex) {
+                                1 => 'file',
+                                2 => 'note',
+                                _ => 'link',
+                              };
+                              final url = urlController.text.trim();
+                              final notes = notesController.text.trim();
+
+                              if (format == 'link' && url.isEmpty) {
+                                _showSnack(
+                                  'Masukkan tautan hasil pekerjaan terlebih dahulu.',
+                                );
+                                return;
+                              }
+                              if (format == 'file' && pickedFileBytes == null) {
+                                _showSnack(
+                                  'Pilih berkas PDF (.pdf) terlebih dahulu.',
+                                );
+                                return;
+                              }
+                              if (format == 'note' && notes.isEmpty) {
+                                _showSnack(
+                                  'Tuliskan ringkasan atau jawaban tugas Anda.',
+                                );
+                                return;
+                              }
+
+                              Navigator.pop(modalCtx);
+                              await _submitAssignment(
+                                assignmentId,
+                                submissionFormat: format,
+                                url: url,
+                                notes: notes,
+                                fileName: pickedFileName,
+                                fileBytes: pickedFileBytes,
+                              );
+                            },
+                      child: const Text(
+                        'Kirim Sekarang',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -343,16 +558,22 @@ class _RuangBelajarScreenState extends State<RuangBelajarScreen> {
   }
 
   Future<void> _submitAssignment(
-    int assignmentId,
-    String url,
-    String notes,
-  ) async {
+    int assignmentId, {
+    required String submissionFormat,
+    required String url,
+    required String notes,
+    String? fileName,
+    Uint8List? fileBytes,
+  }) async {
     setState(() => _isSubmitting = true);
     try {
       await _mentoringApi.submitAssignment(
         assignmentId,
+        submissionFormat: submissionFormat,
         deliverableUrl: url,
         submissionNotes: notes,
+        fileName: fileName,
+        fileBytes: fileBytes,
       );
       if (!mounted) return;
       _showSnack('Tugas berhasil dikirim ke mentor.');
@@ -842,6 +1063,101 @@ class _RuangBelajarScreenState extends State<RuangBelajarScreen> {
                           height: 1.45,
                         ),
                       ),
+                      if (latestSub != null) ...[
+                        const SizedBox(height: 10),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: AppColors.canvasWhite,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: AppColors.borderSlate),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Icon(
+                                    latestSub['submission_format'] == 'file'
+                                        ? Icons.picture_as_pdf_rounded
+                                        : latestSub['submission_format'] ==
+                                              'note'
+                                        ? Icons.notes_rounded
+                                        : Icons.link_rounded,
+                                    size: 16,
+                                    color: AppColors.primaryNavy,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    latestSub['submission_format'] == 'file'
+                                        ? 'Dikumpulkan via Berkas PDF'
+                                        : latestSub['submission_format'] ==
+                                              'note'
+                                        ? 'Dikumpulkan via Catatan'
+                                        : 'Dikumpulkan via Tautan',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.bold,
+                                      color: AppColors.darkSlate,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              if (((latestSub['submission_notes'] as String?) ??
+                                      '')
+                                  .isNotEmpty) ...[
+                                const SizedBox(height: 6),
+                                Text(
+                                  latestSub['submission_notes'] as String,
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    color: AppColors.secondarySlate,
+                                    height: 1.4,
+                                  ),
+                                ),
+                              ],
+                              if (((latestSub['deliverable_url'] as String?) ??
+                                      '')
+                                  .isNotEmpty) ...[
+                                const SizedBox(height: 8),
+                                OutlinedButton.icon(
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: AppColors.primaryNavy,
+                                    side: const BorderSide(
+                                      color: AppColors.borderSlate,
+                                    ),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 8,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                  ),
+                                  onPressed: () => _openResource(
+                                    latestSub['deliverable_url'] as String?,
+                                  ),
+                                  icon: const Icon(
+                                    Icons.open_in_new_rounded,
+                                    size: 15,
+                                  ),
+                                  label: Text(
+                                    (latestSub['file_name'] as String?) ??
+                                        'Buka Lampiran / Tautan',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
                       if (latestSub != null &&
                           ((latestSub['feedback'] as String?) ?? '')
                               .isNotEmpty) ...[
@@ -920,6 +1236,16 @@ class _RuangBelajarScreenState extends State<RuangBelajarScreen> {
         final projectId = (p['id'] as num?)?.toInt();
         final status = (p['status'] as String?) ?? 'in_progress';
         final progress = (p['progress_percent'] as num?)?.toInt() ?? 100;
+        final msmeMap = p['msme'] is Map<String, dynamic>
+            ? p['msme'] as Map<String, dynamic>
+            : null;
+        final msmeName =
+            (msmeMap?['business_name'] as String?) ??
+            (p['msme_name'] as String?) ??
+            'Mitra UMKM';
+        final category = (p['category'] as String?) ?? 'Proyek UMKM';
+        final rewardTc = (p['reward_tc'] as num?)?.toInt();
+        final nextMilestone = (p['next_milestone'] as String?) ?? '';
 
         return Container(
           margin: const EdgeInsets.only(bottom: 12),
@@ -970,10 +1296,37 @@ class _RuangBelajarScreenState extends State<RuangBelajarScreen> {
               ),
               const SizedBox(height: 6),
               Text(
-                (p['msme_name'] as String?) ?? 'Mitra UMKM',
+                rewardTc != null
+                    ? '$msmeName · $category · $rewardTc TC'
+                    : '$msmeName · $category',
                 style: const TextStyle(
                   fontSize: 12.5,
                   color: AppColors.secondarySlate,
+                ),
+              ),
+              if (nextMilestone.isNotEmpty && status != 'completed') ...[
+                const SizedBox(height: 6),
+                Text(
+                  'Tahap aktif: $nextMilestone',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppColors.primaryNavy,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 10),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: LinearProgressIndicator(
+                  value: (progress / 100).clamp(0.0, 1.0),
+                  backgroundColor: AppColors.canvasWhite,
+                  valueColor: AlwaysStoppedAnimation<Color>(
+                    status == 'completed'
+                        ? AppColors.successGreen
+                        : AppColors.primaryNavy,
+                  ),
+                  minHeight: 6,
                 ),
               ),
               const SizedBox(height: 12),
@@ -1271,6 +1624,7 @@ class _RuangBelajarScreenState extends State<RuangBelajarScreen> {
   ) {
     switch (status) {
       case 'reviewed':
+      case 'graded':
         return (
           label: score != null ? 'Dinilai ($score/100)' : 'Sudah Dinilai',
           fg: const Color(0xFF15803D),

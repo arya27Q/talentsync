@@ -1385,8 +1385,8 @@ class _MentorRegisterScreenState extends State<MentorRegisterScreen> {
                             AppRoutes.mentorAuth,
                           );
                         },
-                        child: RichText(
-                          text: const TextSpan(
+                        child: const Text.rich(
+                          TextSpan(
                             text: 'Sudah terdaftar sebagai mentor? ',
                             style: TextStyle(
                               fontSize: 13,
