@@ -351,40 +351,59 @@ class UserAvatarHelper {
     );
   }
 
+  static String _formatInitials(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return '';
+    if (trimmed.length <= 2 && !trimmed.contains(' ')) {
+      return trimmed.toUpperCase();
+    }
+    final parts = trimmed
+        .split(RegExp(r'\s+'))
+        .where((p) => p.isNotEmpty)
+        .toList();
+    if (parts.length >= 2) {
+      return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
+    }
+    return trimmed.substring(0, trimmed.length >= 2 ? 2 : 1).toUpperCase();
+  }
+
   static Widget _defaultPlaceholder(
     double size,
     BorderRadius clipRadius,
     String? initial, {
     Color? fallbackBgColor,
     Color? fallbackTextColor,
-  }) =>
-      Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          color: fallbackBgColor ?? const Color(0xFFF1F5F9),
-          borderRadius: clipRadius,
-          border: fallbackBgColor == null
-              ? Border.all(color: AppColors.borderSlate)
-              : null,
-        ),
-        child: Center(
-          child: initial != null && initial.isNotEmpty
-              ? Text(
-                  initial.toUpperCase(),
-                  style: TextStyle(
-                    fontSize: size * 0.36,
-                    fontWeight: FontWeight.w800,
-                    color: fallbackTextColor ?? AppColors.primaryNavy,
-                  ),
-                )
-              : Icon(
-                  Icons.person_rounded,
-                  size: size * 0.52,
-                  color: fallbackTextColor ?? AppColors.secondarySlate,
+  }) {
+    final formatted = initial == null ? '' : _formatInitials(initial);
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: fallbackBgColor ?? const Color(0xFFF1F5F9),
+        borderRadius: clipRadius,
+        border: fallbackBgColor == null
+            ? Border.all(color: AppColors.borderSlate)
+            : null,
+      ),
+      child: Center(
+        child: formatted.isNotEmpty
+            ? Text(
+                formatted,
+                maxLines: 1,
+                style: TextStyle(
+                  fontSize: size * 0.36,
+                  fontWeight: FontWeight.w800,
+                  color: fallbackTextColor ?? AppColors.primaryNavy,
                 ),
-        ),
-      );
+              )
+            : Icon(
+                Icons.person_rounded,
+                size: size * 0.52,
+                color: fallbackTextColor ?? AppColors.secondarySlate,
+              ),
+      ),
+    );
+  }
 }
 
 /// Hasil pemilihan avatar/foto dari modal
