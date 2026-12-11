@@ -14,10 +14,10 @@ Aplikasi mobile inovatif yang menghubungkan **Mahasiswa**, **Mitra UMKM**, dan *
 
 | Nama Mahasiswa | NIM | Peran Utama |
 |---|---|---|
-| **Musa Chang Li Panjaitan** | 24051214004 | Frontend Flutter & State Management |
-| **Owen Cita Karmanto** | 24051214011 | Backend Laravel RESTful API & Security |
-| **Arya Pratama Yudhistira** | 24051214017 | Database Engineer (PostgreSQL) & Logic |
-| **Andika Octavianto** | 24051214026 | UI/UX Designer (Figma) & Quality Assurance |
+| **Musa Chang Li Panjaitan** | 24051214004 | Application Tester |
+| **Owen Cita Karmanto** | 24051214011 | Frontend & Backend Developer |
+| **Arya Pratama Yudhistira** | 24051214017 | Frontend & Backend Developer |
+| **Andika Octavianto** | 24051214026 | Frontend & Backend Developer |
 
 ---
 
