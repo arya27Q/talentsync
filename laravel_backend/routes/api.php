@@ -31,6 +31,23 @@ use App\Http\Controllers\Api\Student\StudentProjectController;
 use App\Http\Controllers\Api\Student\WorkspaceMessageController;
 use App\Http\Controllers\Api\Student\WorkspaceTaskController;
 
+Route::get('/', function () {
+    return response()->json([
+        'status' => 'ok',
+        'service' => 'TalentSync RESTful API',
+        'version' => '1.0.0',
+        'health_check' => url('/up'),
+        'admin_portal' => 'https://talentsync-admin.vercel.app',
+        'endpoints' => [
+            'auth_login' => '/api/auth/login',
+            'student_dashboard' => '/api/student/dashboard',
+            'msme_dashboard' => '/api/msme/dashboard',
+            'mentor_dashboard' => '/api/mentoring/mentor/dashboard',
+            'admin_dashboard' => '/api/admin/dashboard',
+        ],
+    ]);
+});
+
 Route::get('/media/file', [MediaProxyController::class, 'show'])->middleware('throttle:120,1');
 
 Route::prefix('auth')->group(function () {
