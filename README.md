@@ -76,5 +76,5 @@ Aplikasi TalentSync menerapkan standar UI/UX profesional ramah manusia:
 - **Bebas AI Gimmick:** Tidak ada emoticon stiker berlebihan, badge berkedip palsu, atau gradien neon.
 
 ---
--
+
 *© 2026 Tim Pengembang TalentSync — S1 Sistem Informasi Universitas Negeri Surabaya.*
