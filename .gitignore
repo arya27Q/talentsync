@@ -1,0 +1,4 @@
+# Ignore exported report documents in docs/
+docs/*.pdf
+docs/*.docx
+docs/*.doc
